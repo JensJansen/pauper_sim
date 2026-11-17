@@ -1,11 +1,22 @@
 {
-  "_note": "Arm 3 of the 2026-11 methodology screen (docs/TRAINING_IMPROVEMENT_PLAN.md 2.4): the control's methodology with a larger network, option A: encoder d_model 128, 4 layers, feed-forward 512 (8 heads), trunk 256x256 -- 1.64M parameters per deck net vs 0.32M. lr stays flat at 2e-4 (one change against small_control). 25,000 games/deck, no twin, in-run history checks off, checks every 5,000.",
+  "_note": "Capacity arm (docs/TRAINING_IMPROVEMENT_PLAN.md 2.4), launched 2026-11-17 after the small_baseline plateaued (50k->100k games/deck gained <=3 pts against its own 50k self): the baseline's methodology with a larger network, option A: encoder d_model 128, 4 layers, feed-forward 512 (8 heads), trunk 256x256 -- 1.64M parameters per deck net vs 0.32M. lr stays flat 2e-4, entropy/batch schedules identical to the baseline (one change). Staged to 50,000 games/deck first (the schedule horizon); continue to 100k if it is still climbing. n_workers 6 (owner's core budget), ppo.max_token_rows 40000 (chunked update, validated 2026-11-16). No twin, in-run history checks off; read offline with compare_arms against small_baseline at matched ages. checks_cadence_pct 20 = every 10,000 games/deck.",
   "extends": "small_league.json",
   "league_name": "small_bigA",
-  "total_games": 25000,
+  "total_games": 50000,
   "create_training_league": false,
   "history_checks": false,
   "checks_cadence_pct": 20,
-  "trunk_hidden": [256, 256],
-  "encoder": {"d_model": 128, "n_layers": 4, "dim_feedforward": 512}
+  "trunk_hidden": [
+    256,
+    256
+  ],
+  "encoder": {
+    "d_model": 128,
+    "n_layers": 4,
+    "dim_feedforward": 512
+  },
+  "n_workers": 6,
+  "ppo": {
+    "max_token_rows": 40000
+  }
 }
