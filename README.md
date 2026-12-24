@@ -216,9 +216,9 @@ src/
                            deploy-only entrypoint with the same routes. See its
                            own section below.
 
-data/                      Decklists (*.txt) + league_decks.json roster, probe_states/ (fixed
-                           mid-game decision suites for the policy-movement check; none recorded
-                           on the current engine yet).
+data/                      Decklists (*.txt) + league_decks.json roster, probe_states/small_league/
+                           (the policy-movement check's fixed mid-game decisions, recorded
+                           2026-12-23 on engine 2d37f86).
 docs/                      PLAN.md: where things stand, the open decisions and work, and the ledger
                            of settled ideas.
 training_configs/          Run-mechanics + league-identity JSON configs: `baseline_settings.json` (run
@@ -638,9 +638,9 @@ under "Evaluating agents"). Each cadence point:
   gets 4x the games). Metrics: `strength_history` (per deck and anchor) and
   `strength_field` (per opponent deck and anchor).
 - `policy_movement` runs a fixed probe suite (`probe_states_dir`, recorded once
-  with `python -m evaluation probe record`; `small_league.json` points at `data/probe_states/small_league/`, which does
-  not exist until it is recorded from a league trained on the current engine: the engine's 2026-12 oracle fixes changed
-  every deck's action table, and `load_probe` refuses a suite recorded on another table) through the current policy and its anchors: JS divergence and
+  with `python -m evaluation probe record`; `small_league.json` points at `data/probe_states/small_league/`, recorded
+  2026-12-23 from `small_probe_seed.json`'s league; `load_probe` refuses a suite recorded on another action table, so an
+  engine change to a deck's table means recording it again) through the current policy and its anchors: JS divergence and
   top-1 agreement, entropy, and two scale references (snapshots one interval
   apart; a random net). Skipped without `probe_states_dir`, and for a deck with no probe file. Metrics:
   `policy_movement`, `policy_scale`.

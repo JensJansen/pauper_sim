@@ -23,12 +23,10 @@ and `tests/component/action_space/PLAN.md`.
 - **Recipe:** v2 (`training_configs/small_v2.json`). The learning rate falls linearly from 2e-4 to 2e-5 over the run
   (applied by `src/analysis/eval/run_lr_decay.py`). It uses gamma 1, lambda 0.97 and 96 games per deck per iteration.
   The fine-resolution life columns (P1) are standard in every deck network.
-- **Running:** the refresh queue `logs/refresh_2026-12/run_refresh.ps1`, started 2026-12-23 at 20:41. It runs:
-  1. the probe-suite seed league;
-  2. recording the probe suite;
-  3. the baseline league `small_v2`, 100,032 games per deck;
-  4. quality probes at snapshot ids 26, 52, 104, 208, 312 and 416 and the live net;
-  5. policy movement.
+- **Probe suite:** `data/probe_states/small_league/`, recorded 2026-12-23 on engine `2d37f86`.
+- **Running:** the refresh queue (`logs/refresh_2026-12/run_refresh_resume.ps1`). Since 2026-12-23 at 21:53 it has been
+  training the baseline league `small_v2` to 100,032 games per deck, about 20 to 22 hours. Then come the quality probes
+  at snapshot ids 26, 52, 104, 208, 312 and 416 and on the live net, and policy movement.
 
 ## 2. How to read an experiment
 
