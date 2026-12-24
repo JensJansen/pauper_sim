@@ -233,6 +233,23 @@ def test_own_hand_tokenized_opponent_hidden():
         assert all(row[-1] == 1.0 for row in hand_rows), "every hand token must carry the 'mine' side flag"
 
 
+def test_impulse_cards_are_public_exile_tokens_for_both_seats():
+    """An impulse card is face up in exile (406.3, D-60): both seats see it as an exile token, like a plain exiled card,
+    and the exile count scalar counts it."""
+    from rl.decision.agent import _count_scalar, _side_counts
+    _decklist_a, _decklist_b, vocab = _base_vocab()
+    me, opp = PlayerState(on_the_play=True), PlayerState(on_the_play=False)
+    me.impulse = [(game.CARD_DEFS["Lightning Bolt"], 3)]
+    me.exile = [(game.CARD_DEFS["Mountain"], None)]
+    state = GameState(on_the_play=True, players=[me, opp])
+    exile_slot = -(len(ZONES) - ZONES.index("exile")) - 1
+    for seat in (0, 1):
+        rows = [(idx, row) for idx, row, _ident in build_token_set(state, seat, vocab) if row[exile_slot] == 1.0]
+        assert sorted(idx for idx, _row in rows) == sorted(vocab.index(n) for n in ("Lightning Bolt", "Mountain"))
+        assert all(row[-1] == (1.0 if seat == 0 else 0.0) for _idx, row in rows)
+    assert _count_scalar(2) in _side_counts(state, 0)
+
+
 def test_hand_tokens_identity_none():
     # Own-hand tokens carry identity=None: not pointer-addressable.
     _decklist_a, _decklist_b, vocab = _base_vocab()

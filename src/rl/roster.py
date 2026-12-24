@@ -18,7 +18,8 @@ from rl.model.features import CardVocab
 # registered unconditionally regardless of which deck creates which. A token
 # def a roster never spawns just reserves a vocab index; a MISSING one is a
 # hard KeyError. INITIATIVE_MARKER_CARD is Undercity's venture pseudo-card
-# (rides the stack, appears in order_triggers).
+# (rides the stack, appears in order_triggers); UNDERCITY_CARD is the source
+# of a room ability's stack entry (309.4c).
 TOKEN_DEFS = action_bridge.TOKEN_DEFS  # defined by the engine (drl_env.action_bridge); re-exported for callers
 DECK_MANIFEST = "../data/league_decks.json"
 VOCAB_PATH = "../checkpoints/vocab.json"

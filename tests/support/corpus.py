@@ -152,7 +152,7 @@ def oracle_tokens(state, seat, vocab):
         for inst in pl.graveyard:
             tm, tt = (lambda c: (seat in c, opp in c))(_controllers_targeting(state, inst))
             add(inst.name, "graveyard", mine, tm=tm, tt=tt, obj=inst)
-        for card_def, _t in pl.exile:
+        for card_def, _t in (*pl.exile, *pl.impulse):  # impulse cards are face up in exile too (406.3, D-60)
             add(card_def.name, "exile", mine)
         if mine and hand_pending_owner != seat:
             for cd in pl.hand:
@@ -268,7 +268,8 @@ def oracle_scalar(state, seat, horizon):
         pl = state.players[who]
         out += [cnt(len([p for p in pl.battlefield if p.card_type == t])) for t in game.CardType]
         out += [cnt(len([p for p in pl.battlefield if p.card_type == t and not p.tapped])) for t in game.CardType]
-        out += [cnt(len(pl.graveyard)), cnt(len(pl.exile)), cnt(len([e for e in state.stack if e["controller"] == who]))]
+        out += [cnt(len(pl.graveyard)), cnt(len(pl.exile) + len(pl.impulse)),
+                cnt(len([e for e in state.stack if e["controller"] == who]))]
     out.append(cnt(len(me.hand)))
     return np.asarray(out, dtype=np.float32)
 

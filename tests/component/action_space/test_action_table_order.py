@@ -14,7 +14,7 @@ So this file pins, against tests/component/action_space/action_table_snapshot.js
      values, defaults and attributes -- over the roster decks (plain, with
      tokens, with an opponent, with extra choosable names) and every catalog
      card alone, so a branch no roster deck reaches is still covered;
-  3. that the head size of each saved main-league checkpoint on disk equals
+  3. that the head size of each saved small_v2 checkpoint on disk equals
      its deck's current table length (skipped where no checkpoints exist).
 
 A FAILURE HERE MEANS: either you changed the table by accident, or you
@@ -36,7 +36,7 @@ import pytest
 _REPO = REPO
 _SRC = _REPO / "src"
 SNAPSHOT = Path(__file__).with_name("action_table_snapshot.json")
-LEAGUE = "main-league"
+LEAGUE = "small_v2"  # the live league
 
 
 def _norm(v, depth=0):

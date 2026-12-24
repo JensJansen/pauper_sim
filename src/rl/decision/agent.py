@@ -41,15 +41,15 @@ def _count_scalar(n):
 
 def _side_counts(state, player_idx):
     """The exact-count block for one side (layout: rl.model.deck.COUNT_SCALARS_PER_SIDE): permanents of each card
-    type, untapped permanents of each card type, graveyard, exile, stack entries it controls. The type is the
-    permanent's CURRENT type (Station/Bestow overrides honored via Permanent.card_type)."""
+    type, untapped permanents of each card type, graveyard, exile (impulse cards included, D-60), stack entries it
+    controls. The type is the permanent's CURRENT type (Station/Bestow overrides honored via Permanent.card_type)."""
     pl = state.players[player_idx]
     out = []
     for only_untapped in (False, True):
         for t in game.CardType:
             out.append(_count_scalar(sum(1 for p in pl.battlefield if p.card_type == t and not (only_untapped and p.tapped))))
     out.append(_count_scalar(len(pl.graveyard)))
-    out.append(_count_scalar(len(pl.exile)))
+    out.append(_count_scalar(len(pl.exile) + len(pl.impulse)))
     out.append(_count_scalar(sum(1 for e in state.stack if e["controller"] == player_idx)))
     return out
 

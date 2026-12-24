@@ -607,7 +607,8 @@ def build_token_set(state, my_seat_idx, vocab, include_rows=True, hand_cost_redu
             tokens.append((vocab.index(inst.name),
                             _token_row(inst.name, "graveyard", is_mine, vocab, targeted_by_mine=tm, targeted_by_theirs=tt),
                             inst))
-        for card_def, _plotted_turn in player.exile:
+        # An impulse card (player.impulse: still playable by its owner) is face up in exile too, so public (406.3, D-60).
+        for card_def, _tag in (*player.exile, *player.impulse):
             row = _token_row(card_def.name, "exile", is_mine, vocab) if include_rows else None
             tokens.append((vocab.index(card_def.name), row, None))
         if is_mine and not pending_over_my_hand:

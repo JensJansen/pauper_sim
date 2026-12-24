@@ -228,7 +228,7 @@ training_configs/          Run-mechanics + league-identity JSON configs: `baseli
                            mechanics), `small_league.json` (the 4-deck league, baseline recipe),
                            `small_v2.json` (the default recipe), `small_probe_seed.json` (the throwaway
                            run that seeds the probe suite).
-checkpoints/               Trained weights + vocab.json (gitignored; see below).
+checkpoints/               Trained weights (gitignored; see below) + vocab.json (tracked).
 logs/                      Game event logs from --log runs (gitignored).
 ```
 
@@ -251,7 +251,8 @@ rules-faithfulness mandate that governs every game-behavior change. Clone with `
 What stays specific to this repo:
 
 - **Hidden information is respected.** Only public zones (battlefield/
-  graveyard/stack/exile) plus the agent's own hand are ever tokenized.
+  graveyard/stack/exile, impulse-exiled cards included) plus the agent's own
+  hand are ever tokenized.
   Opponent hand/library *size* is public knowledge in real Magic, so it's
   surfaced separately as a scalar; contents stay hidden.
 
@@ -1101,8 +1102,9 @@ git config core.hooksPath .githooks
 
 ## Generated artifacts (gitignored)
 
-`checkpoints/` (trained weights + `vocab.json`) and `logs/` (event logs
-from `--log` runs) — regenerable by rerunning training. `.gitignore` also
+`checkpoints/` (trained weights) and `logs/` (event logs from `--log` runs)
+— regenerable by rerunning training. `checkpoints/vocab.json` alone is
+tracked: it is the card index every checkpoint reads its cards with. `.gitignore` also
 lists `models/`, `reports/`, `graphify-out/`.
 
 ---
