@@ -292,3 +292,39 @@ def test_bench_config_overrides_inherited_create_training_league_to_false():
     cfgs = REPO_ROOT / "training_configs"
     resolved = load_config(str(cfgs / "benchmarking_league.json"))
     assert resolved["create_training_league"] is False
+
+
+def test_the_configs_encoder_and_trunk_reach_the_session(tmp_path, monkeypatch):
+    """run_league.py sizes FRESH decks' networks from the config like run_training_pipeline.py does. It used to read `trunk_hidden` but
+    not `encoder`, so a wide-encoder config run through it silently trained the default 64-wide encoder under its wide trunk."""
+    import sys
+
+    import run_league
+
+    cfg = tmp_path / "cfg.json"
+    cfg.write_text(json.dumps({"league_name": "enc_test", "roster": ["elves", "boggles"], "total_games": 24, "n_workers": 1,
+                               "games_per_iteration": 1, "trunk_hidden": [48, 48],
+                               "encoder": {"d_model": 32, "n_layers": 3, "dim_feedforward": 64}}))
+    seen = {}
+    monkeypatch.setattr(run_league, "CHECKPOINTS_DIR", tmp_path)
+    monkeypatch.setattr(run_league, "_run_session", lambda *args, **kwargs: seen.update(kwargs))
+    monkeypatch.setattr(sys, "argv", ["run_league.py", "--run-config", str(cfg), "--league-config", str(cfg), "--n-iterations", "1"])
+    run_league.main()
+    assert seen["encoder"] == {"d_model": 32, "n_layers": 3, "dim_feedforward": 64}
+    assert seen["trunk_hidden"] == (48, 48)
+
+
+def test_a_config_without_an_encoder_key_leaves_the_default_encoder(tmp_path, monkeypatch):
+    import sys
+
+    import run_league
+
+    cfg = tmp_path / "cfg.json"
+    cfg.write_text(json.dumps({"league_name": "enc_test", "roster": ["elves", "boggles"], "total_games": 24, "n_workers": 1,
+                               "games_per_iteration": 1}))
+    seen = {}
+    monkeypatch.setattr(run_league, "CHECKPOINTS_DIR", tmp_path)
+    monkeypatch.setattr(run_league, "_run_session", lambda *args, **kwargs: seen.update(kwargs))
+    monkeypatch.setattr(sys, "argv", ["run_league.py", "--run-config", str(cfg), "--league-config", str(cfg), "--n-iterations", "1"])
+    run_league.main()
+    assert seen["encoder"] is None

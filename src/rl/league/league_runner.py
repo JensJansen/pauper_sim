@@ -91,8 +91,7 @@ def build_deck_net(vocab_size, n_actions, trunk_hidden=None, encoder=None):
     dim_feedforward, n_heads); None is the default 64-wide, 2-layer encoder.
     Loaders read it off the checkpoint (checkpoint.encoder_from_deck_checkpoint)."""
     encoder = SetTransformer(vocab_size, **(encoder or {}))
-    return DeckNetwork(encoder, non_targeting_n_actions=n_actions,
-                       trunk_hidden=trunk_hidden or TRUNK_HIDDEN)
+    return DeckNetwork(encoder, non_targeting_n_actions=n_actions, trunk_hidden=trunk_hidden or TRUNK_HIDDEN)
 
 
 def _save_live_checkpoints(live_nets, optimizers, deck_names, session, session_path, league_dir,
@@ -516,6 +515,9 @@ def _run_session(n_iterations, games_per_iteration, snapshot_every, executor, n_
     # against cumulative_games + iteration * games_per_iteration, so the
     # ramp grows smoothly within a session and resumes correctly across
     # sessions.
+    #
+    # encoder: the encoder shape for a fresh deck only -- a resumed deck keeps
+    # the shape inferred from its own live.pt (_build_deck_stack).
     #
     # league_dir + seed let a benchmark harness drive this exact loop over a
     # throwaway dir, reproducibly. Defaults preserve the real run.

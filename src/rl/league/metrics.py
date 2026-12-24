@@ -42,6 +42,9 @@ KINDS = {
                    "policy_loss_mean / value_loss_mean / entropy_mean / approx_kl_mean / clip_fraction_mean":
                        "the same five, averaged over every minibatch of every epoch run (weighted by real steps); "
                        "added 2026-11-12, absent from older lines",
+                   "max_abs_log_ratio": "largest |log pi_new - log pi_old| over the update's real steps, every minibatch of every "
+                                        "epoch run: a policy-collapse alarm that no mean shows (a healthy update is well under 1); "
+                                        "added 2026-11-18, absent from older lines",
                    "epochs_run": "epochs before target_kl stopped it",
                    "explained_variance": "critic fit before the update", "adv_std": "raw advantage spread",
                    "target_kl": "the early-stop threshold in force"},

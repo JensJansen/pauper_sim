@@ -30,6 +30,7 @@ from rl.model.features import MANA_PIP_CAP, _stack_target_map, build_token_set
 from rl.model import mulligan as mulligan_mod
 
 LIFE_CAP = 200  # life totals above this saturate; below it the ratio is exact, so every scalar is in [0, 1]
+LIFE_FINE_CAP = 20  # a fine-resolution copy of each life total, so that life 0 to 20 spans all of [0, 1]
 DECK_SIZE_CAP = 60  # every decklist in data/ is exactly 60 cards (see rl.model.features's own cap-then-normalize idiom)
 OPPONENT_HAND_SIZE_CAP = 12  # generous headroom over the 7-card cleanup limit for a mid-turn multi-draw hand
 
@@ -56,7 +57,8 @@ def _side_counts(state, player_idx):
 def _scalar_features(state, seat_idx, horizon):
     """Non-tokenized globals: turn number, lands-played, mulligans, am-I-
     turn-player, my/opponent floating mana pool, phase one-hot, my/opponent
-    life, my/opponent library size, opponent's hand size, whether the stack
+    life (/LIFE_CAP), my/opponent life again at fine resolution
+    (/LIFE_FINE_CAP), my/opponent library size, opponent's hand size, whether the stack
     currently targets me/the opponent as a player, am-I-on-the-play, and the
     opponent's mulligans-taken / cleanup-discard-turns, then the exact
     zone/type counts (_side_counts for me, for the opponent, and my hand
@@ -85,6 +87,9 @@ def _scalar_features(state, seat_idx, horizon):
             out.append(1.0 if phase == s.phase else 0.0)
         out.append(min(max(me.life_total, 0), LIFE_CAP) / LIFE_CAP)
         out.append(min(max(other.life_total, 0), LIFE_CAP) / LIFE_CAP)
+        # the fine copies (rl.model.deck.LIFE_FINE_AT): life 0 to 20 spans all of [0, 1]
+        out.append(min(max(me.life_total, 0), LIFE_FINE_CAP) / LIFE_FINE_CAP)
+        out.append(min(max(other.life_total, 0), LIFE_FINE_CAP) / LIFE_FINE_CAP)
         out.append(min(len(me.library), DECK_SIZE_CAP) / DECK_SIZE_CAP)
         out.append(min(len(other.library), DECK_SIZE_CAP) / DECK_SIZE_CAP)
         out.append(min(len(other.hand), OPPONENT_HAND_SIZE_CAP) / OPPONENT_HAND_SIZE_CAP)

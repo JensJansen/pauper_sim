@@ -197,6 +197,10 @@ def main():
         # league already on disk. JSON gives a list; DeckNetwork
         # wants a tuple.
         "trunk_hidden": tuple(run_cfg.get("trunk_hidden", TRUNK_HIDDEN)),
+        # SetTransformer kwargs (d_model / n_layers / dim_feedforward; heads are d_model // 16) for FRESH decks only, same rule
+        # and same config key as run_training_pipeline.py; None = the default 64-wide, 2-layer encoder. Without this a config's
+        # wide trunk was paired with the default encoder here, silently.
+        "encoder": run_cfg.get("encoder"),
         # Same flag > config > default precedence as elsewhere;
         # validated so a bad device name or missing CUDA fails at
         # startup, not mid-session.

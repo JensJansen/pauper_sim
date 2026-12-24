@@ -143,6 +143,8 @@ class DeckNetwork(nn.Module):
         non_targeting_n_actions entries are the fixed-table actions (masked
         externally by the caller); the rest are one pointer score per token
         position, masked here via pointer_token_mask."""
+        assert scalar_features.shape[-1] == SCALAR_FEATURE_DIM, \
+            f"scalar_features is {scalar_features.shape[-1]} wide, expected SCALAR_FEATURE_DIM={SCALAR_FEATURE_DIM}"
         h = torch.cat([mine_summary, scalar_features], dim=-1)
         film_params = self.film(theirs_summary)
         for layer, (gamma, beta) in zip(self.trunk_layers, film_params):
@@ -195,14 +197,16 @@ def previous_pointer_inputs(vocab_idx, features, prev_actions, seq, n_fixed):
 
 
 # Turn number/horizon, lands-played-this-turn, mulligans-taken, am-I-turn-
-# player, my/opponent life totals, my/opponent floating mana pool (2 *
-# len(POOL_COLORS)), phase one-hot (len(Phase)), my/opponent library size,
+# player, my/opponent floating mana pool (2 * len(POOL_COLORS)), phase
+# one-hot (len(Phase)), my/opponent life totals (/LIFE_CAP), my/opponent
+# life totals again at fine resolution (/LIFE_FINE_CAP), my/opponent library size,
 # opponent's hand size, stack-targets-me/opponent, am-I-on-the-play,
 # opponent mulligans-taken, opponent cleanup-discard-turns -- scalar/global
 # facts not re-derived via tokens since they aren't per-card
 # (rl.decision.agent._scalar_features builds this vector).
 #
 # 4 = turn/lands/mulligans/am-i-turn-player, +2 = my/opponent life totals,
+# +2 = my/opponent fine life totals (LIFE_FINE_AT),
 # +5 = my/opponent library size, opponent hand size, stack-targets-me/opponent,
 # +3 = on_the_play, opponent mulligans, opponent cleanup-discard turns,
 # + COUNT_SCALARS_DIM exact zone/type counts (see COUNT_SCALARS_DIM)
@@ -214,4 +218,6 @@ def previous_pointer_inputs(vocab_idx, features, prev_actions, seq, n_fixed):
 COUNT_CAP = 60
 COUNT_SCALARS_PER_SIDE = 2 * len(game.CardType) + 3
 COUNT_SCALARS_DIM = 2 * COUNT_SCALARS_PER_SIDE + 1
-SCALAR_FEATURE_DIM = 4 + 2 * len(game.POOL_COLORS) + len(game.turn.Phase) + 2 + 5 + 3 + COUNT_SCALARS_DIM
+SCALAR_FEATURE_DIM = 4 + 2 * len(game.POOL_COLORS) + len(game.turn.Phase) + 2 + 2 + 5 + 3 + COUNT_SCALARS_DIM
+LIFE_AT = 4 + 2 * len(game.POOL_COLORS) + len(game.turn.Phase)  # my life /LIFE_CAP; the opponent's is at LIFE_AT + 1
+LIFE_FINE_AT = LIFE_AT + 2  # my life /LIFE_FINE_CAP; the opponent's is at LIFE_FINE_AT + 1

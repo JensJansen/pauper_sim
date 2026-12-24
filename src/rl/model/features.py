@@ -38,6 +38,7 @@ import os
 import numpy as np
 
 import game
+from game.cards import has_creature_type
 from rl.model.card_behavior import BEHAVIOR_FEATURE_DIM, behavior_features
 
 # Keyword vocabulary, scanned from the registry rather than hand-listed, so a
@@ -63,18 +64,35 @@ PENDING_KIND_VOCAB = tuple(sorted({
     kind for spec in game.EFFECT_REGISTRY.values() for kind in spec.get("pending_kinds", ())
 }))
 
-# Creature/land subtypes. Load-bearing: Priest of Titania taps for {G} per
-# ELF, so the elves deck's core engine is invisible without this.
+# Every printed subtype (creature, land, artifact, enchantment and spell types). Load-bearing: Priest of Titania taps
+# for {G} per ELF, so the elves deck's core engine is invisible without this.
 SUBTYPE_VOCAB = tuple(sorted({
     subtype for card_def in game.CARD_DEFS.values() for subtype in card_def.extra.get("subtypes", ())
 }))
 
+# The creature types among them: the subtypes printed on creature cards. A Changeling (702.73a) is every creature
+# type and no other subtype (game.cards.has_creature_type), so its subtype columns must tell the two apart, and the
+# engine keeps no list of creature types.
+# ponytail: derived from the catalog. Exact while no subtype is printed on both a creature and a non-creature card; a
+# land creature (Dryad Arbor's Forest) or a Kindred spell breaks that, so the assert fails loudly. Then use the
+# comprehensive rules' creature-type list (205.3m) instead.
+CREATURE_TYPES = frozenset(
+    s for c in game.CARD_DEFS.values() if c.card_type == game.CardType.CREATURE for s in c.extra.get("subtypes", ()))
+_NON_CREATURE_SUBTYPES = frozenset(
+    s for c in game.CARD_DEFS.values() if c.card_type != game.CardType.CREATURE for s in c.extra.get("subtypes", ()))
+assert not CREATURE_TYPES & _NON_CREATURE_SUBTYPES, (
+    f"subtypes printed on creature and non-creature cards alike: {sorted(CREATURE_TYPES & _NON_CREATURE_SUBTYPES)}; "
+    "CREATURE_TYPES can no longer be derived from the catalog")
+
 # CardDef.extra flags that change how a card plays. "artifact" is load-
 # bearing: affinity_reduction counts artifacts (including artifact lands),
 # so without it Island and Seat of the Synod look identical to the encoder.
-# Other extra keys are per-card ability costs, already covered as registry
-# spec keys.
-EXTRA_FLAG_VOCAB = ("artifact", "basic", "defender", "indestructible", "devoid")
+# "changeling" marks a card that is every creature type (the subtype columns
+# show those types too); "enchantment" an Enchantment Creature (Nyxborn
+# Hydra, game.cards.is_enchantment), which Ancestral Mask counts. Other
+# extra keys are per-card ability costs, already covered as registry spec
+# keys.
+EXTRA_FLAG_VOCAB = ("artifact", "basic", "defender", "indestructible", "devoid", "changeling", "enchantment")
 
 # Mana specs whose amount depends on the board rather than being fixed
 # ("count"/"count_all" scale with a creature count, "tron" with Urza pieces).
@@ -163,21 +181,24 @@ class CardVocab:
             with open(vocab_path, "w") as f:
                 json.dump(self.name_to_index, f, indent=2, sort_keys=True)
 
-        # Double-faced back faces (Delver of Secrets -> Insectile Aberration): a
-        # transformed permanent's card_def swaps to its back face
-        # (game.resolution.execute_may_transform), so features must resolve
-        # that name too. Register each back CardDef and alias its vocab index
-        # to its front face's, so the embedding table size is unaffected and
-        # the agent perceives the flipped creature as its front identity plus
-        # live power/toughness. Done after the persist write so aliases never
-        # enter the persisted vocab.
+        # A card's other face: a double-faced back face (Delver of Secrets ->
+        # Insectile Aberration; a transformed permanent's card_def swaps to it,
+        # game.resolution.execute_may_transform) and an omen half (Sagu Wildling
+        # -> Roost Seek; the spell on the stack carries it). Features must
+        # resolve those names too. Register each such CardDef and alias its vocab
+        # index to its front face's, so the embedding table size is unaffected
+        # and the agent perceives it as the front identity plus that face's own
+        # static features (and, for a flipped creature, live power/toughness).
+        # Done after the persist write so aliases never enter the persisted vocab.
         for front_def in list(self.card_def_by_name.values()):
-            spec = game.EFFECT_REGISTRY.get(front_def.effect_id, {}).get("transform")
-            if not spec or "card_def" not in spec:
-                continue
-            back = spec["card_def"]
-            self.card_def_by_name[back.name] = back
-            self.name_to_index.setdefault(back.name, self.name_to_index.get(front_def.name, 0))
+            registry_spec = game.EFFECT_REGISTRY.get(front_def.effect_id, {})
+            for face in ("transform", "omen"):
+                spec = registry_spec.get(face)
+                if not spec or "card_def" not in spec:
+                    continue
+                back = spec["card_def"]
+                self.card_def_by_name[back.name] = back
+                self.name_to_index.setdefault(back.name, self.name_to_index.get(front_def.name, 0))
 
     def index(self, name):
         return self.name_to_index.get(name, 0)
@@ -217,7 +238,9 @@ def static_card_features(card_def):
         out.append(1.0 if card_def.extra.get(flag) else 0.0)
     subtypes = card_def.extra.get("subtypes", ())
     for subtype in SUBTYPE_VOCAB:
-        out.append(1.0 if subtype in subtypes else 0.0)
+        # a Changeling is every creature type in every zone (702.73a), and gains no other subtype
+        has = has_creature_type(card_def, subtype) if subtype in CREATURE_TYPES else subtype in subtypes
+        out.append(1.0 if has else 0.0)
     out += behavior_features(card_def)  # what the card's code DOES: primitives, amounts, categorical extras
     assert len(out) == STATIC_FEATURE_DIM
     return out

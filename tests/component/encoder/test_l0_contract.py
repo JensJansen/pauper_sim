@@ -116,6 +116,25 @@ def test_life_totals_are_exact_below_the_cap_and_saturate_at_one_above_it():
         assert min(vec) >= 0.0 and max(vec) <= 1.0, f"life {life}: a scalar left [0,1]"
 
 
+def test_fine_life_totals_are_exact_below_twenty_and_saturate_at_one_above_it():
+    """The fine-resolution copy (LIFE_FINE_CAP) spans life 0 to 20 over all of [0, 1]."""
+    import random
+
+    import game
+    from rl.decision.agent import _scalar_features
+    from rl.model.deck import LIFE_FINE_AT
+
+    decklist = game.parse_decklist_file("../data/mono_red_madness.txt")
+    state = game.new_multiplayer_game_state([decklist, decklist], 0, random.Random(0))
+    for life, want in ((-5, 0.0), (0, 0.0), (1, 1 / 20), (19, 19 / 20), (20, 1.0), (21, 1.0), (5000, 1.0)):
+        for seat in (0, 1):  # one player's life at a time (the other at 7), so a swapped column shows
+            state.players[seat].life_total, state.players[1 - seat].life_total = life, 7
+            vec = _scalar_features(state, 0, 40)
+            assert vec[LIFE_FINE_AT + seat] == pytest.approx(want), f"seat {seat} life {life}"
+            assert vec[LIFE_FINE_AT + 1 - seat] == pytest.approx(7 / 20), f"seat {1 - seat} life 7"
+            assert min(vec) >= 0.0 and max(vec) <= 1.0, f"life {life}: a scalar left [0,1]"
+
+
 def test_no_printed_cost_saturates_and_so_no_cost_reduction_can_exceed_one():
     """cost_reduction = (printed generic - effective generic) / MANA_PIP_CAP, at most printed generic / MANA_PIP_CAP. That
     is within [0, 1] only if the cap covers the largest cost any card has; the static cost columns use the same cap, so

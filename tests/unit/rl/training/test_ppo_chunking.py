@@ -12,11 +12,8 @@ import pytest
 import torch
 
 from rl.league import league_runner
-from rl.model.deck import SCALAR_FEATURE_DIM
-from rl.model.features import TOKEN_FEATURE_DIM
 from rl.training.ppo import _pack_episodes, ppo_update
-from rl.training.train import RolloutBuffer
-from support.ppo_reference import N_FIXED, sgd, tiny_net
+from support.ppo_reference import make_token_buffer, sgd, tiny_net
 
 
 # ---- the chunker ---------------------------------------------------------------------------------------------------------
@@ -64,28 +61,6 @@ def test_an_empty_minibatch_has_no_chunks():
 
 
 # ---- the update ------------------------------------------------------------------------------------------------------------
-
-def make_token_buffer(lengths, seed=0, n_fixed=N_FIXED):
-    """Ragged episodes with real token lists (1..9 tokens per state), pointer-capable masks and a mix of fixed and pointer
-    actions, so the encoder, the widest-board slice and the pointer head are all exercised."""
-    rng = np.random.default_rng(seed)
-    buf = RolloutBuffer()
-    for n in lengths:
-        for step in range(n):
-            k = int(rng.integers(0, 10))
-            tokens = []
-            for t in range(k):
-                row = rng.random(TOKEN_FEATURE_DIM).astype(np.float32)
-                row[-1] = float(t % 2)  # side flag
-                tokens.append((int(rng.integers(1, 5)), row, None))
-            mask = np.concatenate([rng.random(n_fixed) < 0.6, rng.random(k) < 0.5])
-            if not mask.any():
-                mask[0] = True
-            action = int(rng.choice(np.flatnonzero(mask)))
-            buf.add(tokens, rng.normal(size=SCALAR_FEATURE_DIM).astype(np.float32), mask, action,
-                    float(rng.normal(-1.0, 0.3)), float(rng.normal(0.0, 0.5)), float(rng.normal(0.0, 1.0)), step == n - 1)
-    return buf
-
 
 def _grads(net, buf, **kw):
     """The gradient of the last minibatch, left on the parameters after the update (lr 0: nothing moves)."""

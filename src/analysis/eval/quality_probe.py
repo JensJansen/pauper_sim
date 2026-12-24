@@ -1,0 +1,426 @@
+"""Absolute-quality probes of one league's agents (docs/METHODOLOGY_REVIEW_2026-12.md, P0 and Appendix B): does the critic
+respond to life totals, does the policy take free lethal and chump when it must, is the value calibrated.
+
+Mirror games only (a deck against itself). Seat 0 is the subject; seat 1 is the same net, always greedy. --games games per
+deck, in chunks of 25, on seeds that depend only on (--seed, deck, chunk), so every mode of the full suite plays the SAME
+deals and its results pair game by game with mode none.
+
+Suites:
+  core  mode none, both seats instrumented.
+  full  modes none, lethal, chump, aggro, sampled, nomem, nohidden, noprev -- each subject's score, paired against none.
+Modes (the subject's only; the opponent always plays pure greedy):
+  none      the greedy policy, unchanged
+  lethal    attack with everything when the unblockable power is lethal
+  chump     when unblocked incoming power >= my life, chump the biggest unblocked attacker with the smallest blocker
+  aggro     always attack with everything
+  sampled   sample from the policy instead of argmax
+  nomem     zero GRU state and no previous-action/pointer inputs at every decision
+  nohidden  zero GRU state only
+  noprev    no previous-action/pointer inputs only
+The review's proposed new mid-game overrides are out of scope here.
+
+Counterfactuals ("life := 1") rerun the same forward with one player's life set to 1 in BOTH life representations (the
+/LIFE_CAP column and the fine /LIFE_FINE_CAP one).
+
+Usage (from src/): python analysis/eval/quality_probe.py --league small_v2 [--snapshot 103] [--suite core|full]
+                   [--games 100] [--workers 6] [--seed 1] [--out PATH] [--raw PATH]
+Default --out: ../logs/quality/<league>_<snapshot id or "live">_<suite>.json. --raw also writes the per-game records."""
+import argparse
+import collections
+import json
+import random
+import sys
+import zlib
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+import numpy as np
+import torch
+
+import game
+from evaluation import play
+from evaluation.matchups import available_decks
+from evaluation.stats import Tally, wilson_interval
+from repo_paths import CHECKPOINTS_DIR
+from rl.decision import agent as A
+from rl.league import league_runner
+from rl.model.arch import pad_token_batch
+from rl.model.deck import LIFE_AT, LIFE_FINE_AT
+from rl.rewards import deploy_reward_v6
+from rl.training.train import _constant_pairing, collect_rollout
+
+CHUNK = 25
+SUITES = {"core": ("none",), "full": ("none", "lethal", "chump", "aggro", "sampled", "nomem", "nohidden", "noprev")}
+CREATURE = game.CardType.CREATURE
+
+
+def _pw(state, p):
+    return max(game.permanent_power(state, p), 0)
+
+
+def _untapped_creatures(pl):
+    return [p for p in pl.battlefield if p.card_type == CREATURE and not p.tapped]
+
+
+def _free_power(state, seat, attackers):
+    """Power among `attackers` that no untapped opposing creature can legally block."""
+    blockers = _untapped_creatures(state.players[1 - seat])
+    return sum(_pw(state, a) for a in attackers if not any(game.can_block(state, b, a) for b in blockers))
+
+
+def _is_attack_window(state, seat):
+    return (state.phase is game.turn.Phase.DECLARE_ATTACKERS and state.active_idx == state.turn_player_idx == seat
+            and state.pending_resolution is None and state.active_mana_subdecision is None)
+
+
+def _pend_kind(state):
+    p = state.pending_resolution
+    return None if p is None or state.active_mana_subdecision is not None else p["kind"]
+
+
+def _set_life_one(scalar_t, k):
+    """A copy of the [1, SCALAR_FEATURE_DIM] scalars with player k's life (0 = me, 1 = the opponent) set to 1 in both
+    representations."""
+    s2 = scalar_t.clone()
+    s2[0, LIFE_AT + k] = 1 / A.LIFE_CAP
+    s2[0, LIFE_FINE_AT + k] = 1 / A.LIFE_FINE_CAP
+    return s2
+
+
+class ProbeAgent(A.SeatAgent):
+    """A SeatAgent with an override rule, memory ablations and instrumentation. Its decide() duplicates
+    rl.decision.agent._seat_step (it needs the forward's inputs for the counterfactuals);
+    tests/unit/scripts/test_quality_probe.py pins that mode none plays exactly like SeatAgent, to catch drift."""
+
+    def __init__(self, main, mulligan, deck_ctx, mode="none", instrument=True):
+        super().__init__(main, mulligan, deck_ctx)
+        self.mode, self.instrument = mode, instrument
+        self.stats = collections.Counter()  # override fired/changed counts, across games
+        self.reset()
+
+    def reset(self):
+        super().reset()
+        self.attack_win, self.block_win, self.intended, self.values = {}, {}, {}, []
+        self.n_sens = 0
+
+    def _ptr(self, dec, perm):
+        for i, ident in enumerate(dec.identities):
+            if ident is perm and dec.full_mask[dec.n_fixed + i]:
+                return dec.n_fixed + i
+        return None
+
+    def _rule(self, state, seat, dec):
+        """Override action index, or None for the policy's own choice."""
+        if self.mode in ("lethal", "aggro") and _is_attack_window(state, seat):
+            eligible = [p for p in state.battlefield if game.creature_attack_eligible(state, p)]
+            if not eligible:
+                return None
+            if self.mode == "lethal" and _free_power(state, seat, eligible + list(state.attackers)) < state.players[1 - seat].life_total:
+                return None
+            for p in sorted(eligible, key=lambda p: -_pw(state, p)):
+                idx = self._ptr(dec, p)
+                if idx is not None:
+                    return idx
+            return None
+        if self.mode == "chump":
+            kind = _pend_kind(state)
+            if kind == "declare_blockers":
+                tp = state.players[state.turn_player_idx]
+                unblocked = [a for a in tp.attackers if not tp.blocked_by.get(a)]
+                if sum(_pw(state, a) for a in unblocked) < state.players[seat].life_total:
+                    return None
+                mine = [p for p in state.players[seat].battlefield if game.creature_block_eligible(state, p)]
+                for att in sorted(unblocked, key=lambda a: -_pw(state, a)):
+                    cands = sorted((b for b in mine if game.can_block(state, b, att)),
+                                   key=lambda b: (_pw(state, b), game.permanent_toughness(state, b)))
+                    for b in cands:
+                        idx = self._ptr(dec, b)
+                        if idx is not None:
+                            self.intended[seat] = att
+                            return idx
+                return None
+            if kind == "choose_opponent_permanent" and self.intended.get(seat) is not None:
+                return self._ptr(dec, self.intended.pop(seat))
+        return None
+
+    def _observe(self, state, seat, dec, action):
+        if not self.instrument:
+            return
+        label = dec.fixed_table[action][0] if action < dec.n_fixed else "POINTER"
+        if _is_attack_window(state, seat):
+            w = self.attack_win.get(state.turn_number)
+            if w is None:
+                eligible = [p for p in state.battlefield if game.creature_attack_eligible(state, p)]
+                opp = state.players[1 - seat]
+                w = self.attack_win[state.turn_number] = {
+                    "n_eligible": len(eligible), "opp_life": opp.life_total,
+                    "free_lethal": _free_power(state, seat, eligible) >= opp.life_total > 0}
+            if label != "POINTER":
+                w["declared_power"] = sum(_pw(state, p) for p in state.attackers)
+                w["declared_free"] = _free_power(state, seat, list(state.attackers))
+        if _pend_kind(state) == "declare_blockers" and label == "Done blocking":
+            tp = state.players[state.turn_player_idx]
+            unblocked = [a for a in tp.attackers if not tp.blocked_by.get(a)]
+            mine = [p for p in state.players[seat].battlefield if game.creature_block_eligible(state, p)]
+            # ponytail: greedy chump plan (biggest unblocked attackers first, each blocker absorbs one it can legally block,
+            # a trampler only loses what the blocker's toughness soaks up) -- a lower bound on what chumping could save.
+            incoming = sum(_pw(state, a) for a in unblocked)
+            free_blockers, saved = list(mine), 0
+            for att in sorted(unblocked, key=lambda a: -_pw(state, a)):
+                cands = [b for b in free_blockers if game.can_block(state, b, att)]
+                if not cands:
+                    continue
+                b = max(cands, key=lambda b: game.permanent_toughness(state, b))
+                free_blockers.remove(b)
+                tr = game.has_keyword(state, att, "trample")
+                saved += min(_pw(state, att), max(game.permanent_toughness(state, b), 0)) if tr else _pw(state, att)
+            life = state.players[seat].life_total
+            self.block_win[state.turn_number] = {
+                "savable": incoming >= life > incoming - saved, "incoming": incoming, "life": life,
+                "blockers_left": len(mine), "n_attackers": len(tp.attackers),
+                "n_blocked": sum(1 for a in tp.attackers if tp.blocked_by.get(a))}
+
+    def _sense(self, state, seat, dec, net, args, value, masked, full_mask):
+        """Every second non-forced decision at turn >= 4: the critic (and, at attack/block windows, P(Pass)/P(Done
+        blocking)) with the true scalars vs with a life := 1, all from the same GRU input state."""
+        mine, theirs, scalar_t, reps, kw = args
+        out = {"v": float(value), "t": state.turn_number, "my": state.players[seat].life_total,
+               "opp": state.players[1 - seat].life_total}
+
+        def rerun(k):
+            return net(mine, theirs, _set_life_one(scalar_t, k), reps, full_mask[:, dec.n_fixed:], **kw)
+
+        out["v_me1"], out["v_opp1"] = float(rerun(0)[1]), float(rerun(1)[1])
+        probs = torch.softmax(masked, -1)[0]
+        if _is_attack_window(state, seat) and any(dec.full_mask[dec.n_fixed:]):
+            i = next(i for i, r in enumerate(dec.fixed_table) if r[0] == "Pass")
+            out["p_pass"] = float(probs[i])
+            out["p_pass_opp1"] = float(torch.softmax(rerun(1)[0].masked_fill(~full_mask, -1e8), -1)[0, i])
+        if _pend_kind(state) == "declare_blockers" and any(dec.full_mask[dec.n_fixed:]):
+            i = next((i for i, r in enumerate(dec.fixed_table) if r[0] == "Done blocking"), None)
+            if i is not None and dec.full_mask[i]:
+                out["p_done"] = float(probs[i])
+                out["p_done_me1"] = float(torch.softmax(rerun(0)[0].masked_fill(~full_mask, -1e8), -1)[0, i])
+        self.values.append(out)
+
+    def decide(self, state, seat, horizon, device, greedy=False):
+        pend = state.pending_resolution
+        if pend is not None and pend["kind"] in A.PREGAME_KINDS:
+            return super().decide(state, seat, horizon, device, greedy=greedy)
+        net = self.main
+        hidden, prev_action, prev_pointer = self.hidden.get(seat), self.prev_action.get(seat), self.prev_pointer.get(seat)
+        if self.mode == "nomem":
+            hidden, prev_action, prev_pointer = None, None, None
+        elif self.mode == "nohidden":
+            hidden = None
+        elif self.mode == "noprev":
+            prev_action, prev_pointer = None, None
+        greedy = greedy and self.mode != "sampled"
+        dec = A._build_decision(state, seat, self.deck_ctx, horizon)
+        if dec.sole_action is not None:
+            self._observe(state, seat, dec, dec.sole_action)
+            return A.DecisionResult(A._executor_for(state, dec.sole_action, dec.fixed_table, dec.identities), None, None,
+                                    A._is_pass(dec.sole_action, dec.fixed_table))
+        vocab_idx, features, kpm, _ = pad_token_batch([dec.tokens])
+        full_mask = A._padded_full_mask(dec.full_mask, dec.n_fixed, vocab_idx.shape[1], "cpu").unsqueeze(0)
+        with torch.inference_mode():
+            mine, theirs, reps = net.encoder(vocab_idx, features, kpm, features[:, :, -1])
+            scalar_t = torch.as_tensor(dec.scalar, dtype=torch.float32).unsqueeze(0)
+            kw = {"hidden": hidden, "prev_action": net.prev_action_symbols([prev_action]),
+                  "prev_pointer": A._prev_pointer_tensors(prev_pointer, "cpu")}
+            logits, value, new_hidden = net(mine, theirs, scalar_t, reps, full_mask[:, dec.n_fixed:], **kw)
+            masked = logits.masked_fill(~full_mask, -1e8)
+            action = int(masked.argmax(dim=-1).item()) if greedy else int(torch.distributions.Categorical(logits=masked).sample().item())
+            if self.instrument and state.turn_number >= 4:
+                self.n_sens += 1
+                if self.n_sens % 2 == 0:
+                    self._sense(state, seat, dec, net, (mine, theirs, scalar_t, reps, kw), value, masked, full_mask)
+        override = self._rule(state, seat, dec)
+        if override is not None and dec.full_mask[override]:
+            self.stats[f"override_changed_{self.mode}"] += override != action
+            self.stats[f"override_fired_{self.mode}"] += 1
+            action = override
+        self._observe(state, seat, dec, action)
+        chosen_pointer = None
+        if action >= dec.n_fixed:
+            cv, crow, _ident = dec.tokens[action - dec.n_fixed]
+            chosen_pointer = (int(cv), np.asarray(crow, dtype=np.float32))
+        self.hidden[seat], self.prev_action[seat], self.prev_pointer[seat] = new_hidden.clone(), action, chosen_pointer
+        entry = (dec.tokens, dec.scalar, dec.full_mask, action, 0.0, float(value))
+        return A.DecisionResult(A._executor_for(state, action, dec.fixed_table, dec.identities), entry, None,
+                                A._is_pass(action, dec.fixed_table))
+
+
+def play_mirror(subject, opponent, decklist, n_games, seed, horizon=league_runner.HORIZON):
+    """n_games greedy games, subject on seat 0 and opponent on seat 1, both with `decklist`. Returns one record per game:
+    winner, turns, and per seat its outcome z and the instrumented windows/values."""
+    agents, games = [subject, opponent], []
+
+    def on_game_end(state):
+        rec = {"winner": state.winner, "turns": state.turn_number, "seats": []}
+        for seat, ag in enumerate(agents):
+            z = 1.0 if state.winner == seat else -1.0
+            died_turn = state.turn_number if state.winner is not None and state.winner != seat else None
+            rec["seats"].append({
+                "z": z, "attack": [dict(w, turn=t) for t, w in getattr(ag, "attack_win", {}).items()],
+                "block": [dict(w, turn=t, died_this_turn=(died_turn == t)) for t, w in getattr(ag, "block_win", {}).items()],
+                "values": [dict(v, z=z) for v in getattr(ag, "values", [])]})
+        games.append(rec)
+
+    pairing = _constant_pairing(agents, [decklist, decklist], [deploy_reward_v6] * 2, [None, None])
+    collect_rollout(pairing, n_games, horizon, random.Random(seed), device="cpu", record=False, greedy=True,
+                    on_game_end=on_game_end)
+    return games
+
+
+def chunk_seed(seed, deck, c):
+    return seed * 100003 + zlib.crc32(f"{deck}|{deck}".encode()) % 9973 * 101 + c
+
+
+def run_chunk(task):
+    league_dir, deck, n_games, c, seed, mode, snapshot = task
+    torch.set_num_threads(1)
+    s = chunk_seed(seed, deck, c)
+    torch.manual_seed(s)
+    decklists, _vocab, deck_ctxs, _tables = play._pool()
+    net, mul = play._load(league_dir, deck, snapshot)
+    subject = ProbeAgent(net, mul, deck_ctxs[deck], mode, instrument=True)
+    opponent = ProbeAgent(net, mul, deck_ctxs[deck], "none", instrument=(mode == "none"))
+    games = play_mirror(subject, opponent, decklists[deck], n_games, s)
+    return {"deck": deck, "mode": mode, "chunk": c, "games": games, "stats": dict(subject.stats)}
+
+
+def _mean(xs):
+    return sum(xs) / len(xs) if xs else None
+
+
+def _wilson(k, n, ties=0):
+    t = Tally(k, ties, n)
+    lo, hi = wilson_interval(t)
+    return {"share": t.score if n else None, "lo": lo if n else None, "hi": hi if n else None, "n": n}
+
+
+def _score(g):
+    return 1.0 if g["winner"] == 0 else (0.5 if g["winner"] is None else 0.0)
+
+
+def deck_quality(games):
+    """The core metrics for one deck, pooled over both seats of every instrumented game."""
+    seats = [s for g in games for s in g["seats"]]
+    vs = [v for s in seats for v in s["values"]]
+    mid = [v for v in vs if v["my"] >= 8 and v["opp"] >= 8]
+    pp, pd = [v for v in vs if "p_pass" in v], [v for v in vs if "p_done" in v]
+    zbar = _mean([v["z"] for v in vs])
+    var_z = _mean([(v["z"] - zbar) ** 2 for v in vs]) if vs else None
+    mse = _mean([(v["z"] - v["v"]) ** 2 for v in vs])
+    bins = collections.defaultdict(list)
+    for v in vs:
+        bins[min(int((v["v"] + 1) * 5), 9)].append(v["z"])
+    resid = {}
+    for name, lo, hi in (("1-3", 1, 3), ("4-7", 4, 7), ("8-12", 8, 12), ("13+", 13, 10 ** 9)):
+        sel = [v["z"] - v["v"] for v in vs if lo <= v["opp"] <= hi]
+        resid[name] = {"mean": _mean(sel), "n": len(sel)}
+    att = [w for s in seats for w in s["attack"] if w["n_eligible"] > 0]
+    lethal = [w for w in att if w["free_lethal"]]
+    blk = [w for s in seats for w in s["block"]]
+    savable = [w for w in blk if w["savable"]]
+    return {
+        "games": len(games), "seat_games": len(seats), "n_values": len(vs),
+        "critic_life_response": {"mean": _mean([v["v_opp1"] - v["v"] for v in mid]), "n": len(mid)},
+        "critic_self_life_response": {"mean": _mean([v["v_me1"] - v["v"] for v in mid]), "n": len(mid)},
+        "attack_pass_response": {"mean": _mean([v["p_pass_opp1"] - v["p_pass"] for v in pp]), "n": len(pp)},
+        "block_done_response": {"mean": _mean([v["p_done_me1"] - v["p_done"] for v in pd]), "n": len(pd)},
+        "ev_vs_outcome": 1 - mse / var_z if var_z else None,
+        "calibration": {f"{b / 5 - 1:+.1f}": {"mean_z": _mean(zs), "n": len(zs)} for b, zs in sorted(bins.items())},
+        "residual_by_opp_life": resid,
+        "free_lethal": _wilson(sum(w.get("declared_free", 0) >= w["opp_life"] for w in lethal), len(lethal)),
+        # per 100 seat-games: unblocked incoming power >= my life with an eligible blocker left unused
+        "fatal_noblocks_per_100": 100 * sum(w["incoming"] >= w["life"] > 0 and w["blockers_left"] > 0 for w in blk) / max(len(seats), 1),
+        "savable_chump": {"windows": len(savable), "died": sum(w["died_this_turn"] for w in savable)},
+        "blocks_per_attacker": sum(w["n_blocked"] for w in blk) / max(sum(w["n_attackers"] for w in blk), 1),
+        "mean_turns": _mean([g["turns"] for g in games]),
+        "zero_attack_share": _mean([w.get("declared_power", 0) == 0 for w in att]),
+    }
+
+
+def summarize(chunks, suite):
+    """chunks: run_chunk results. Returns {"suite", "decks": {deck: deck_quality}, "modes": {mode: {deck|ALL: score + paired}}}."""
+    by = collections.defaultdict(list)  # (mode, deck) -> chunks, in chunk order
+    for r in sorted(chunks, key=lambda r: r["chunk"]):
+        by[(r["mode"], r["deck"])].append(r)
+    decks = sorted({r["deck"] for r in chunks})
+    out = {"suite": suite, "decks": {d: deck_quality([g for r in by[("none", d)] for g in r["games"]]) for d in decks}}
+    if suite == "full":
+        out["modes"] = {}
+        for mode in SUITES["full"]:
+            rows, pooled = {}, collections.Counter()
+            for d in decks:
+                base = [_score(g) for r in by[("none", d)] for g in r["games"]]
+                mine = [_score(g) for r in by[(mode, d)] for g in r["games"]]
+                n = min(len(base), len(mine))
+                diff = [mine[i] - base[i] for i in range(n)]
+                wins, ties = sum(x == 1.0 for x in mine), sum(x == 0.5 for x in mine)
+                stats = collections.Counter()
+                for r in by[(mode, d)]:
+                    stats.update(r["stats"])
+                rows[d] = {"score": _wilson(wins, len(mine), ties), "paired": {"n": n, "flips": sum(x != 0 for x in diff),
+                                                                                "net": sum(diff)}, "overrides": dict(stats)}
+                pooled.update({"wins": wins, "ties": ties, "games": len(mine), "n": n,
+                               "flips": rows[d]["paired"]["flips"], "net": sum(diff)})
+            rows["ALL"] = {"score": _wilson(pooled["wins"], pooled["games"], pooled["ties"]),
+                           "paired": {"n": pooled["n"], "flips": pooled["flips"], "net": pooled["net"]}}
+            out["modes"][mode] = rows
+    return out
+
+
+def _f(x, fmt):
+    return "  -  " if x is None else format(x, fmt)
+
+
+def print_table(summary):
+    print(f"{'deck':16s} {'turns':>5} {'EV':>6} {'dV(o->1)':>9} {'dV(m->1)':>9} {'dPpass':>7} {'dPdone':>7} {'lethal':>7}"
+          f" {'fatalNB':>7} {'blk/att':>7} {'zeroAtk':>7}")
+    for d, q in summary["decks"].items():
+        print(f"{d:16s} {_f(q['mean_turns'], '5.1f')} {_f(q['ev_vs_outcome'], '6.3f')}"
+              f" {_f(q['critic_life_response']['mean'], '+9.3f')} {_f(q['critic_self_life_response']['mean'], '+9.3f')}"
+              f" {_f(q['attack_pass_response']['mean'], '+7.3f')} {_f(q['block_done_response']['mean'], '+7.3f')}"
+              f" {_f(q['free_lethal']['share'], '7.1%')} {q['fatal_noblocks_per_100']:7.1f} {q['blocks_per_attacker']:7.1%}"
+              f" {_f(q['zero_attack_share'], '7.1%')}")
+    for mode, rows in summary.get("modes", {}).items():
+        a = rows["ALL"]
+        print(f"  mode {mode:9s} score {_f(a['score']['share'], '.1%')} [{_f(a['score']['lo'], '.1%')}, {_f(a['score']['hi'], '.1%')}]"
+              f" n={a['score']['n']}  paired vs none: flips {a['paired']['flips']} net {a['paired']['net']:+.1f}")
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--league", required=True)
+    ap.add_argument("--snapshot", type=int, default=None, help="snapshot id (default: live)")
+    ap.add_argument("--suite", choices=sorted(SUITES), default="core")
+    ap.add_argument("--games", type=int, default=100, help="games per deck (per mode)")
+    ap.add_argument("--workers", type=int, default=6)
+    ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--out")
+    ap.add_argument("--raw", help="also write the per-game records here")
+    args = ap.parse_args()
+    league_dir = str(CHECKPOINTS_DIR / args.league)
+    decks = available_decks(league_dir)
+    assert decks, f"no decks with a live.pt under {league_dir}"
+    out = Path(args.out or f"../logs/quality/{args.league}_{'live' if args.snapshot is None else args.snapshot}_{args.suite}.json")
+    tasks = [(league_dir, d, min(CHUNK, args.games - c), c, args.seed, mode, args.snapshot)
+             for mode in SUITES[args.suite] for d in decks for c in range(0, args.games, CHUNK)]
+    with ProcessPoolExecutor(max_workers=args.workers) as ex:
+        chunks = list(ex.map(run_chunk, tasks))
+    summary = {"league": args.league, "snapshot": args.snapshot, "games_per_deck": args.games, "seed": args.seed,
+               **summarize(chunks, args.suite)}
+    print_table(summary)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(summary, indent=1))
+    if args.raw:
+        Path(args.raw).write_text(json.dumps(chunks))
+
+
+if __name__ == "__main__":
+    main()

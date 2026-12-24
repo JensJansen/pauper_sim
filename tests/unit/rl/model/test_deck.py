@@ -259,3 +259,20 @@ def test_which_token_was_pointed_at_reaches_the_policy():
     assert not torch.allclose(a, b), "pointing at different tokens must be distinguishable"
     assert not torch.allclose(a, none), "the chosen token must reach the heads at all"
     assert torch.allclose(none, zero), "vocab 0 means 'no pointer pick', same as passing nothing"
+
+
+def test_the_fine_life_columns_reach_the_heads():
+    from rl.model.deck import LIFE_FINE_AT
+    torch.manual_seed(0)
+    enc = SetTransformer(vocab_size=8, d_model=16, n_heads=2, n_layers=1, dim_feedforward=32)
+    net = DeckNetwork(enc, non_targeting_n_actions=4, trunk_hidden=(24, 24)).eval()
+    torch.manual_seed(1)
+    d = net.encoder.summary_dim
+    mine, theirs, scalar = torch.randn(3, d), torch.randn(3, d), torch.rand(3, SCALAR_FEATURE_DIM)
+    reps, pmask = torch.randn(3, 5, 16), torch.ones(3, 5, dtype=torch.bool)
+    other = scalar.clone()
+    other[:, LIFE_FINE_AT:LIFE_FINE_AT + 2] = 1.0 - other[:, LIFE_FINE_AT:LIFE_FINE_AT + 2]
+    with torch.no_grad():
+        la, va, _ = net(mine, theirs, scalar, reps, pmask)
+        lb, vb, _ = net(mine, theirs, other, reps, pmask)
+    assert not torch.equal(la, lb) and not torch.equal(va, vb), "the trunk must read the fine life columns"

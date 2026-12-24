@@ -177,7 +177,22 @@ def test_stats_out_is_filled_only_when_asked_and_does_not_change_the_return_valu
     stats = {}
     b = ppo_update(net_b, sgd(net_b), buf, "cpu", n_epochs=1, batch_size=6, target_kl=None, stats_out=stats)
     assert a == pytest.approx(b, abs=1e-6)
-    assert set(stats) == {f"{k}_mean" for k in ("policy_loss", "value_loss", "entropy", "approx_kl", "clip_fraction")}
+    assert set(stats) == {f"{k}_mean" for k in ("policy_loss", "value_loss", "entropy", "approx_kl", "clip_fraction")} | {
+        "max_abs_log_ratio"}
+
+
+def test_max_abs_log_ratio_is_the_largest_log_ratio_of_any_real_step():
+    """With lr 0 the weights never move, so every minibatch of every epoch sees log-ratio == delta exactly: the statistic is
+    max |delta|, whichever sign and whichever step carries it."""
+    deltas = np.linspace(-1.0, 1.0, 12)
+    deltas[3] = -2.5
+    net, buf, *_ = _batch(n=12, seed=6, deltas=deltas)
+    _, means = _one_step(net, buf)
+    assert means["max_abs_log_ratio"] == pytest.approx(2.5, abs=1e-4)
+    deltas[3] = 0.1
+    deltas[8] = 3.25
+    net, buf, *_ = _batch(n=12, seed=6, deltas=deltas)
+    assert _one_step(net, buf)[1]["max_abs_log_ratio"] == pytest.approx(3.25, abs=1e-4)
 
 
 def test_releasing_the_cuda_cache_does_not_run_on_cpu(monkeypatch):

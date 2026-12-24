@@ -96,7 +96,7 @@
   ],
   "encoder.input_proj.weight": [
    64,
-   364
+   419
   ],
   "encoder.mine_pool.in_proj_bias": [
    192
@@ -187,14 +187,14 @@
   ],
   "prev_pointer_proj.weight": [
    32,
-   364
+   419
   ],
   "trunk_layers.0.bias": [
    128
   ],
   "trunk_layers.0.weight": [
    128,
-   198
+   200
   ],
   "trunk_layers.1.bias": [
    128
@@ -204,7 +204,7 @@
    128
   ]
  },
- "deck_net_params": 362533,
+ "deck_net_params": 368069,
  "live_checkpoint_keys": [
   "net",
   "optimizer"
@@ -246,6 +246,7 @@
    "epochs_run",
    "explained_variance",
    "games",
+   "max_abs_log_ratio",
    "policy_loss",
    "policy_loss_mean / value_loss_mean / entropy_mean / approx_kl_mean / clip_fraction_mean",
    "salvaged",

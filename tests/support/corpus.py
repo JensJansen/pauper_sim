@@ -255,6 +255,7 @@ def oracle_scalar(state, seat, horizon):
     out += [min(other.mana_pool.get(c, 0), 8) / 8 for c in game.POOL_COLORS]
     out += [float(ph == state.phase) for ph in game.turn.Phase]
     out += [min(max(me.life_total, 0), 200) / 200, min(max(other.life_total, 0), 200) / 200]
+    out += [min(max(me.life_total, 0), 20) / 20, min(max(other.life_total, 0), 20) / 20]
     out += [min(len(me.library), 60) / 60, min(len(other.library), 60) / 60, min(len(other.hand), 12) / 12]
     out += [float(pc[seat]), float(pc[1 - seat]), float(me.on_the_play), min(other.mulligans_taken, 7) / 7,
             min(other.cleanup_discard_turns, 7) / 7]
@@ -288,8 +289,12 @@ def describe(state, ident):
             if any(ident is g for g in pl.graveyard):
                 return ("card_instance", "graveyard", ident.name, i)
         return ("card_instance", "graveyard", ident.name, None)
-    for i, pl in enumerate(state.players):  # a CardDef: a revealed hand card
-        if any(ident is c for c in pl.hand):
+    # A CardDef: a revealed hand card. CardDefs are shared, so both hands can hold this one: look in the hand the open
+    # decision reveals first, or a card the opponent shares with the decider is credited to the decider.
+    pend = state.pending_resolution
+    seats = sorted(range(len(state.players)), key=lambda i: not (pend and pend.get("graveyard") is state.players[i].hand))
+    for i in seats:
+        if any(ident is c for c in state.players[i].hand):
             return ("card_def", "hand", ident.name, i)
     return ("card_def", "hand", getattr(ident, "name", None), None)
 

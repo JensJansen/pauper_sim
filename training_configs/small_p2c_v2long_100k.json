@@ -1,0 +1,6 @@
+{
+  "_note": "Phase 2c (docs/METHODOLOGY_REVIEW_2026-11.md 9.6, decision D9), the LONG v2 run FROM SCRATCH to 100,000 games/deck: the v2 recipe of small_v2.json with the lr decay stretched over the whole run (2e-4 -> 2e-5 linearly over 100,000 games). Launch: python analysis/eval/run_lr_decay.py --config ../training_configs/<this file> --lean 1042 --lr-start 2e-4 --lr-end 2e-5 --decay-games 100000 (1,042 iterations x 96 games = 100,032 games/deck; unseeded: an independent draw). Snapshot ids 518-520 (99.6k-100.0k games/deck) are the 100k read; the last id is 520. Extends small_v2.json and must not define its own 'ppo' (a child ppo object replaces the parent's).",
+  "extends": "small_v2.json",
+  "league_name": "small_p2c_v2long",
+  "total_games": 100000
+}

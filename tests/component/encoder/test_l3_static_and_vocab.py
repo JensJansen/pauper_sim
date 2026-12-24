@@ -47,10 +47,28 @@ def _expected_static(cd):
     out += [float(k in spec) for k in sorted({k for s in game.EFFECT_REGISTRY.values() for k in s})]
     kinds = set(spec.get("pending_kinds", ()))
     out += [float(k in kinds) for k in sorted({k for s in game.EFFECT_REGISTRY.values() for k in s.get("pending_kinds", ())})]
-    out += [float(bool(cd.extra.get(fl))) for fl in ("artifact", "basic", "defender", "indestructible", "devoid")]
-    subs = cd.extra.get("subtypes", ())
+    flags = ("artifact", "basic", "defender", "indestructible", "devoid", "changeling", "enchantment")
+    out += [float(bool(cd.extra.get(fl))) for fl in flags]
+    subs = set(cd.extra.get("subtypes", ()))
+    if cd.extra.get("changeling"):  # every creature type: every subtype some creature card prints
+        subs |= {s for c in game.CARD_DEFS.values() if c.card_type == game.CardType.CREATURE for s in c.extra.get("subtypes", ())}
     out += [float(s in subs) for s in sorted({s for c in game.CARD_DEFS.values() for s in c.extra.get("subtypes", ())})]
     return np.asarray(out, dtype=np.float32)
+
+
+def test_a_changeling_is_every_creature_type_and_no_land_type_and_an_enchantment_creature_says_so():
+    """702.73a: Masked Vandal (a Shapeshifter with Changeling) is an Elf for Priest of Titania, but no Forest; Nyxborn
+    Hydra is an Enchantment Creature. Both used to look like plain creatures to the encoder."""
+    col = {s: i for i, s in enumerate(F.SUBTYPE_VOCAB)}
+    sub_at = BASE_DIM - len(F.SUBTYPE_VOCAB)
+    flag_at = sub_at - len(F.EXTRA_FLAG_VOCAB)
+    vandal = F.static_card_features(game.CARD_DEFS["Masked Vandal"])
+    assert vandal[sub_at + col["Elf"]] == 1.0 and vandal[sub_at + col["Shapeshifter"]] == 1.0
+    assert vandal[sub_at + col["Forest"]] == 0.0 and vandal[sub_at + col["Aura"]] == 0.0
+    assert vandal[flag_at + F.EXTRA_FLAG_VOCAB.index("changeling")] == 1.0
+    hydra = F.static_card_features(game.CARD_DEFS["Nyxborn Hydra"])
+    assert hydra[flag_at + F.EXTRA_FLAG_VOCAB.index("enchantment")] == 1.0
+    assert hydra[flag_at + F.EXTRA_FLAG_VOCAB.index("changeling")] == 0.0 and hydra[sub_at + col["Elf"]] == 0.0
 
 
 def test_static_dimension_is_the_sum_of_its_blocks():

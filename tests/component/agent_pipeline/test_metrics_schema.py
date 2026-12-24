@@ -13,7 +13,8 @@ from rl.league import league_runner, metrics
 from support.paths import SRC
 
 NUMERIC_PPO = ("policy_loss", "value_loss", "entropy", "approx_kl", "clip_fraction", "explained_variance", "adv_std",
-               "policy_loss_mean", "value_loss_mean", "entropy_mean", "approx_kl_mean", "clip_fraction_mean")
+               "policy_loss_mean", "value_loss_mean", "entropy_mean", "approx_kl_mean", "clip_fraction_mean",
+               "max_abs_log_ratio")
 
 
 @pytest.fixture(scope="module")
@@ -63,7 +64,7 @@ def test_ppo_records_are_one_per_deck_per_iteration_with_finite_numbers_and_the_
             assert isinstance(r[field], float) and np.isfinite(r[field]), (field, r[field])
         assert r["epochs_run"] >= 1 and r["buffer_size"] > 0 and r["games"] == 2
         assert 0.0 <= r["clip_fraction"] <= 1.0 and 0.0 <= r["clip_fraction_mean"] <= 1.0
-        assert r["entropy_mean"] > 0 and r["approx_kl_mean"] >= 0
+        assert r["entropy_mean"] > 0 and r["approx_kl_mean"] >= 0 and r["max_abs_log_ratio"] >= 0
 
 
 def test_cumulative_games_never_decreases_within_a_deck_and_matches_the_iteration(records):

@@ -14,6 +14,8 @@ exactly the named snapshot and a session killed at any checkpoint write resumes;
 | File | Establishes |
 |---|---|
 | `tests/unit/rl/training/test_ppo_math.py` | GAE vs the textbook recursion; clipped surrogate, value loss, entropy, k3 KL, clip fraction vs references on constructed batches; grad clipping; `target_kl` early stop; update-wide `*_mean` stats (Q5); an action its own mask forbids raises (Q6) |
+| `tests/unit/rl/training/test_ppo_chunking.py` | the chunked update (`max_token_rows`): every episode in exactly one chunk within the budget; the accumulated gradient equals the single-pass gradient at any budget; the knob reaches `ppo_update` |
+| `tests/unit/rl/training/test_ppo_padding.py` | padded steps never make an update non-finite (extreme padded logits, with and without chunking), change nothing the update learns, and stay out of the new `max_abs_log_ratio` (which covers every minibatch, epoch and chunk and keeps a collapsed real step finite) |
 | `tests/unit/rl/training/test_rollout_parallel_boundary.py` | buffer round trip, identities dropped and only those, `_sanitize_events`, game split across workers, every keyword reaches every worker, `gather` merges nothing lost. |
 | `test_worker_equivalence.py` | a game played by the worker equals the in-process game on the same weights and seed (real games, also through submit/gather) |
 | `test_rollout_invariants.py` | closed episodes, reward only at the terminal step, each seat paid for its own result, a timeout scores -1 for both seats (Q3), bucket routing, every action legal under its own mask, forced decisions not recorded |

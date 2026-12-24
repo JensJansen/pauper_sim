@@ -48,6 +48,37 @@ def _pack_episodes(episodes, widest_board, max_token_rows):
     return chunks
 
 
+def _ratio_terms(new_logp, old_logp, adv, valid, clip_range):
+    """The importance-ratio terms of one chunk's replayed steps, as SUMS over its real steps (the caller divides by the whole
+    minibatch's real-step count): (policy_loss_sum, k3_kl_sum, clip_count, max_abs_log_ratio). Only policy_loss_sum carries
+    gradient.
+
+    new_logp, old_logp, adv, valid: flat [rows]; valid is 1.0 on a real step and 0.0 on a padded one. A padded step repeats an
+    episode's last transition while the recurrent layer runs on past the end of the game, so its probability ratio means nothing
+    and can underflow to 0 or overflow to inf. Multiplying a term by `valid` does not drop such a step (inf * 0 is NaN -- in the
+    forward pass for the KL estimate, and in the backward pass through the exponential for the loss), so the padded steps'
+    LOG-ratio is pinned to exactly 0 first: their ratio is then exactly 1, and every term below is finite whatever the network
+    produced there. Masking the outputs afterwards (valid, or torch.where) would leave the NaN in the backward pass.
+
+    The KL term is (expm1(x) - x) for the log-ratio x, not (ratio - 1) - log(ratio): the same number, accurate when the policy has
+    barely moved, and a REAL step whose ratio underflowed is reported as a large finite KL instead of inf. max_abs_log_ratio is the
+    largest |log-ratio| over real steps (padded ones are 0): a policy collapse on one step shows here long before it moves a mean."""
+    log_ratio = (new_logp - old_logp).masked_fill(valid <= 0, 0.0)
+    ratio = torch.exp(log_ratio)
+    surr1 = ratio * adv
+    surr2 = torch.clamp(ratio, 1 - clip_range, 1 + clip_range) * adv
+    policy_loss_sum = -(torch.min(surr1, surr2) * valid).sum()
+    with torch.no_grad():
+        # k3 estimator (Schulman): unbiased, lower-variance than the naive mean, and always >= 0. Diagnostic only. `ratio` is from
+        # the forward pass BEFORE the minibatch's optimizer.step(), so this is how far the policy had moved going INTO the step.
+        # (e^x - 1) - x for the log-ratio x. expm1 keeps it accurate when the policy has barely moved: the float32 rounding of
+        # exp(x) alone would swamp x^2/2 and make single terms (and a mean) negative; the clamp keeps the last ulp from doing so.
+        kl_sum = ((torch.expm1(log_ratio) - log_ratio).clamp(min=0.0) * valid).sum()
+        clip_count = (((ratio - 1.0).abs() > clip_range).float() * valid).sum()
+        max_abs_log_ratio = log_ratio.abs().max()
+    return policy_loss_sum, kl_sum, clip_count, max_abs_log_ratio
+
+
 def ppo_update(net, optimizer, buf, device, n_epochs=4, batch_size=64, gamma=0.99, gae_lambda=0.95,
                 clip_range=0.2, ent_coef=0.01, vf_coef=0.5, max_grad_norm=0.5, target_kl=0.03,
                 adv_norm_floor=0.0, stats_out=None, max_token_rows=None):
@@ -79,7 +110,9 @@ def ppo_update(net, optimizer, buf, device, n_epochs=4, batch_size=64, gamma=0.9
     The first five returned numbers are the LAST minibatch's (of the last epoch run) -- cheap and long logged, but
     noisy as a health reading. `stats_out`, if a dict, is also filled with `policy_loss_mean`, `value_loss_mean`,
     `entropy_mean`, `approx_kl_mean`, `clip_fraction_mean`: the mean over every minibatch of every epoch run, each
-    minibatch weighted by its number of real (unpadded) steps.
+    minibatch weighted by its number of real (unpadded) steps; and `max_abs_log_ratio`: the largest |log pi_new(a|s) -
+    log pi_old(a|s)| over every real step of every minibatch of every epoch run (the policy as it stood going into that
+    minibatch's step) -- a collapse on one step shows here when no mean moves. Padded steps count in none of them.
 
     max_token_rows: None (default) replays each minibatch in one forward/backward pass. A number caps the padded size of any
     single pass (see _pack_episodes for the unit): the minibatch's episodes are split into chunks under it, each chunk's
@@ -169,6 +202,7 @@ def ppo_update(net, optimizer, buf, device, n_epochs=4, batch_size=64, gamma=0.9
     last_policy_loss = last_value_loss = last_entropy = last_approx_kl = last_clip_fraction = zero
     sums = dict.fromkeys(("policy_loss", "value_loss", "entropy", "approx_kl", "clip_fraction"), zero)
     steps_seen = zero  # real steps behind `sums`: every minibatch of every epoch run counts by its own size
+    max_abs_log_ratio = zero  # largest |log pi_new - log pi_old| over every real step of every minibatch of every epoch run
     epochs_run = 0
     # Listed once (not re-walked per clip_grad_norm_ call); the encoder is a
     # registered child of net, so it's covered here too.
@@ -191,7 +225,10 @@ def ppo_update(net, optimizer, buf, device, n_epochs=4, batch_size=64, gamma=0.9
                 # Episode-major layout (all of episode 0, then episode 1, ...),
                 # matching DeckNetwork.forward's seq=(B, T) reshape. Ragged
                 # episodes are padded by repeating the last real index; `valid`
-                # below zeroes their contribution to every loss term.
+                # below zeroes their contribution to every loss term, and
+                # _ratio_terms pins their log-ratio to 0 first (a padded ratio can
+                # be 0 or inf, and zeroing a non-finite value by multiplication
+                # gives NaN).
                 n_seq = len(chunk)
                 max_steps = max(e - s for s, e in chunk)
                 idx_grid = np.empty((n_seq, max_steps), dtype=np.int64)
@@ -244,21 +281,18 @@ def ppo_update(net, optimizer, buf, device, n_epochs=4, batch_size=64, gamma=0.9
                 # .mean() would dilute by however much padding this batch needed.
                 entropy_c = (dist.entropy() * valid).sum() / n_valid
 
-                ratio = torch.exp(new_logp - old_logp_mb)
-                surr1 = ratio * adv_mb
-                surr2 = torch.clamp(ratio, 1 - clip_range, 1 + clip_range) * adv_mb
-                policy_loss_c = -(torch.min(surr1, surr2) * valid).sum() / n_valid
+                # The ratio-based terms (policy loss, KL, clip fraction, largest log-ratio) come from one helper that pins the
+                # padded steps' log-ratio to 0 before the exponential, so a padded step cannot make any of them non-finite.
+                policy_loss_sum, kl_sum, clip_count, chunk_max_log_ratio = _ratio_terms(new_logp, old_logp_mb, adv_mb, valid,
+                                                                                         clip_range)
+                policy_loss_c = policy_loss_sum / n_valid
                 value_loss_c = (((values_pred - ret_mb) ** 2) * valid).sum() / n_valid
                 loss = policy_loss_c + vf_coef * value_loss_c - ent_coef * entropy_c
                 loss.backward()  # accumulates across this minibatch's chunks; zeroed once per minibatch above
 
-                with torch.no_grad():
-                    # k3 estimator (Schulman): unbiased, lower-variance than the
-                    # naive mean, and always >= 0. Diagnostic only. `ratio` is from the
-                    # forward pass BEFORE this minibatch's optimizer.step(), so this is
-                    # how far the policy had moved going INTO the step, not after it.
-                    approx_kl = approx_kl + (((ratio - 1) - torch.log(ratio)) * valid).sum() / n_valid
-                    clip_fraction = clip_fraction + (((ratio - 1.0).abs() > clip_range).float() * valid).sum() / n_valid
+                approx_kl = approx_kl + kl_sum / n_valid
+                clip_fraction = clip_fraction + clip_count / n_valid
+                max_abs_log_ratio = torch.maximum(max_abs_log_ratio, chunk_max_log_ratio)
                 policy_loss = policy_loss + policy_loss_c.detach()
                 value_loss = value_loss + value_loss_c.detach()
                 entropy = entropy + entropy_c.detach()
@@ -285,6 +319,7 @@ def ppo_update(net, optimizer, buf, device, n_epochs=4, batch_size=64, gamma=0.9
     if stats_out is not None:
         denom = max(float(steps_seen), 1.0)
         stats_out.update({f"{k}_mean": float(v) / denom for k, v in sums.items()})
+        stats_out["max_abs_log_ratio"] = float(max_abs_log_ratio)
     last_policy_loss, last_value_loss, last_entropy, last_approx_kl, last_clip_fraction = (
         float(x) for x in (last_policy_loss, last_value_loss, last_entropy, last_approx_kl, last_clip_fraction))
     if torch.device(device).type == "cuda":

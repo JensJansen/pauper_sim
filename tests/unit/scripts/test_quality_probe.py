@@ -1,0 +1,89 @@
+"""analysis/eval/quality_probe.py: the absolute-quality probes, on short games between small random networks.
+
+ProbeAgent.decide duplicates rl.decision.agent._seat_step, so the first test pins that in mode none it plays exactly like
+SeatAgent (same winners and turn counts on the same seeds); the rest pin the summary's schema and the life
+counterfactual."""
+import pytest
+import torch
+
+import analysis.eval.quality_probe as qp
+from evaluation import play
+from rl.decision.agent import AlwaysKeep, SeatAgent
+from rl.league import league_runner
+from support.paths import SRC
+
+DECK = "elves"
+HORIZON = 30
+ENC = {"d_model": 8, "n_heads": 2, "n_layers": 1, "dim_feedforward": 16}
+
+
+@pytest.fixture(scope="module")
+def world():
+    mp = pytest.MonkeyPatch()
+    mp.chdir(SRC)  # build_pool's data paths are relative to src/
+    try:
+        torch.manual_seed(0)
+        decklists, vocab, deck_ctxs, tables = play._pool()
+        net = league_runner.build_deck_net(vocab.size, len(tables[DECK]), (8, 8), ENC).eval()
+        yield net, decklists[DECK], deck_ctxs[DECK]
+    finally:
+        mp.undo()
+
+
+def _recording(cls):
+    """cls with every recorded (non-forced) action index logged, so two agents' play compares decision by decision."""
+    class Rec(cls):
+        log = []
+
+        def decide(self, *args, **kwargs):
+            r = super().decide(*args, **kwargs)
+            if r.ppo_entry is not None:
+                Rec.log.append(r.ppo_entry[3])
+            return r
+    return Rec
+
+
+def test_mode_none_plays_exactly_like_seat_agent(world):
+    net, decklist, ctx = world
+    runs = []
+    for cls in (SeatAgent, qp.ProbeAgent):
+        rec = _recording(cls)
+        games = qp.play_mirror(rec(net, AlwaysKeep(), ctx), rec(net, AlwaysKeep(), ctx), decklist, 2, 7, HORIZON)
+        runs.append(([(g["winner"], g["turns"]) for g in games], rec.log))
+    assert runs[0][1], "the games must reach real decisions"
+    assert runs[1] == runs[0], "ProbeAgent in mode none drifted from SeatAgent's greedy play"
+
+
+def test_the_summary_has_every_metric(world):
+    net, decklist, ctx = world
+    games = qp.play_mirror(qp.ProbeAgent(net, AlwaysKeep(), ctx), qp.ProbeAgent(net, AlwaysKeep(), ctx), decklist, 1, 3, HORIZON)
+    s = qp.summarize([{"deck": DECK, "mode": "none", "chunk": 0, "games": games, "stats": {}}], "core")
+    assert set(s["decks"]) == {DECK} and "modes" not in s
+    for q in s["decks"].values():
+        assert q["games"] == 1 and q["seat_games"] == 2 and q["n_values"] > 0, "the probe must sample some decisions"
+        assert {"critic_life_response", "critic_self_life_response", "attack_pass_response", "block_done_response",
+                "ev_vs_outcome", "calibration", "residual_by_opp_life", "free_lethal", "fatal_noblocks_per_100",
+                "savable_chump", "blocks_per_attacker", "mean_turns", "zero_attack_share"} <= set(q)
+        assert set(q["residual_by_opp_life"]) == {"1-3", "4-7", "8-12", "13+"}
+        assert q["critic_life_response"]["mean"] is None or q["critic_life_response"]["n"] > 0
+
+
+def test_the_full_suite_pairs_every_mode_with_mode_none():
+    g = {"winner": 0, "turns": 9, "seats": [{"z": 1.0, "attack": [], "block": [], "values": []}] * 2}
+    lose = dict(g, winner=1)
+    chunks = [{"deck": "d", "mode": m, "chunk": 0, "games": [g, lose] if m == "none" else [lose, lose], "stats": {}}
+              for m in qp.SUITES["full"]]
+    modes = qp.summarize(chunks, "full")["modes"]
+    assert set(modes) == set(qp.SUITES["full"])
+    assert modes["none"]["ALL"]["paired"] == {"n": 2, "flips": 0, "net": 0}
+    assert modes["aggro"]["ALL"]["paired"] == {"n": 2, "flips": 1, "net": -1.0}
+    assert modes["aggro"]["d"]["score"]["share"] == 0.0
+
+
+def test_life_one_sets_both_life_representations():
+    from rl.decision.agent import LIFE_CAP, LIFE_FINE_CAP
+    from rl.model.deck import LIFE_AT, LIFE_FINE_AT, SCALAR_FEATURE_DIM
+    s = torch.full((1, SCALAR_FEATURE_DIM), 0.5)
+    opp = qp._set_life_one(s, 1)
+    assert opp[0, LIFE_AT + 1] == 1 / LIFE_CAP and opp[0, LIFE_FINE_AT + 1] == 1 / LIFE_FINE_CAP
+    assert (opp[0, LIFE_AT] == 0.5) and (opp[0, LIFE_FINE_AT] == 0.5) and (s == 0.5).all()

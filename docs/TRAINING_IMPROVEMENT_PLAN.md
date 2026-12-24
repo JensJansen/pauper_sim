@@ -196,7 +196,7 @@ runs of the survivors is the likely shape; one change per arm, same seed family,
 | strength-vs-age ladder, own + field | built | shape of the learning curve, not just a label | self-referential: all selves are the league's own |
 | policy-movement probe | built | moving vs frozen policy | movement is not progress |
 | **best-response gap** (2.1) | done for elves: gap ~0 against the field | headroom against a fixed field | one deck, one field; took ~35-45k games to reach parity |
-| **fixed external yardstick** | proposed | strength vs agents that never train (e.g. `reference_agents/`, the old main-league nets, or a scripted bot) | needs agents that are not trivially beaten, or it saturates |
+| **fixed external yardstick** | proposed | strength vs agents that never train (e.g. frozen snapshots kept from an earlier run, or a scripted bot; the 2026-11 reference sets were deleted when the 2026-12 engine change made them unloadable) | needs agents that are not trivially beaten, or it saturates |
 | **continue-vs-stop A/B** | done once (old league), proposed as a periodic gate | direct test of "does more training pay": branch from a checkpoint, train further, head-to-head | costs a training branch per test |
 | stagnation rule | **deferred by owner** | would turn the above into an automatic stop | needs the ladder data from several runs before picking thresholds |
 

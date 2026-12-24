@@ -161,9 +161,11 @@ src/
     round_robin_review.py    primary_round_robin_review (2 games/pairing, for
                              human review -- writes to the webapp's own
                              logs/replays/<league>/, not checkpoints/).
-  analysis/                Read-only inspection tools (never train, except
-                           mulligan_retrain/, which writes a new
-                           mulligan_bootstrap*.pt, never live.pt/mulligan.pt).
+  analysis/                Inspection and experiment tools. None modifies an existing
+                           league's live.pt/mulligan.pt (mulligan_retrain/ writes a new
+                           mulligan_bootstrap*.pt); the experiment launchers
+                           (run_best_response.py, run_lr_decay.py, branch_league.py) create
+                           and train NEW leagues.
                            Run from src/, e.g.
                            `python analysis/eval/report_metrics.py ../checkpoints/<league>`.
     eval/                    Play games / summarize logs.
@@ -181,7 +183,25 @@ src/
                                vs the frozen field).
       run_lr_decay.py          Runs run_training_pipeline.py unchanged with a linear lr decay on the deck
                                nets (wraps ppo_update in-process; the stock loop has no lr schedule);
-                               see docs/TRAINING_IMPROVEMENT_PLAN.md 2.3a.
+                               see docs/TRAINING_IMPROVEMENT_PLAN.md 2.3a. Also a warmup, a decay start
+                               offset (a branch from G games/deck decays from G), and --lean N: run_league.py
+                               for N iterations (training only, overlap_collect on) instead of the pipeline.
+      branch_league.py         Branches a league: a NEW league directory that resumes from an existing one's
+                               live nets, mulligan nets, snapshot window and progress (the source is never
+                               touched); --reset-dormant also resets the inactive encoder feed-forward units
+                               (ReDo). See docs/METHODOLOGY_REVIEW_2026-11.md O1/O2.
+      unit_health.py           Unit-level health of a league's networks at chosen snapshot ages (inactive,
+                               constant and saturated units, effective rank, per layer) on shared states;
+                               the 5k-game health gate of docs/METHODOLOGY_REVIEW_2026-11.md section 8.3.
+      profile_games.py         Where a game's wall time goes (decision step vs engine), the forced-decision
+                               share, episode lengths and the recorded-decision mix; --cprofile N lists the
+                               costliest functions. The baseline for data-throughput work.
+      quality_probe.py         Absolute-quality probes of one league's agents in mirror games (seat 0 the
+                               subject, seat 1 the same net greedy): the critic's and the policy's response
+                               to a life total set to 1, value-vs-outcome and calibration, free lethal taken,
+                               fatal no-blocks, savable chumps; --suite full adds the override/ablation modes
+                               (lethal, chump, aggro, sampled, nomem, nohidden, noprev) paired with mode none
+                               on the same seeds. See docs/METHODOLOGY_REVIEW_2026-12.md P0 and section 8.
     mulligan_retrain/        Rebuilding the mulligan model against a frozen main
                              policy — an open investigation.
       train_mulligan.py        --opponent-mode twin | self-mirror: two ablations
@@ -204,11 +224,13 @@ src/
                            own section below.
 
 data/                      Decklists (*.txt) + league_decks.json roster, probe_states/ (fixed
-                           mid-game decision suites for the policy-movement check).
+                           mid-game decision suites for the policy-movement check; none recorded
+                           on the current engine yet).
 docs/                      Experiment write-ups and work lists (overlap A/B, sac-cost crash
                            hypotheses, TODO, cleanup checklist).
-reference_agents/          Frozen reference agents kept from earlier runs (see its MANIFEST.json).
-training_configs/          Run-mechanics + league-identity JSON configs.
+training_configs/          Run-mechanics + league-identity JSON configs (`small_v2.json`: the default
+                           recipe for new small-league runs; `baseline_settings.json` and the earlier
+                           configs describe the baseline recipe).
 checkpoints/               Trained weights + vocab.json (gitignored; see below).
 logs/                      Game event logs from --log runs (gitignored).
 ```
@@ -264,8 +286,9 @@ Static half: printed stats (cost, type, base P/T, keywords), then what the
 card *does* — derived from `EFFECT_REGISTRY`/`CardDef.extra` rather than
 hand-authored, so a new card is described the moment it's registered: mana
 production, an effect-capability multi-hot over every registry spec key,
-pending-resolution kinds the card can create, type flags, creature
-subtypes. A **behavior block** (`rl/model/card_behavior.py`) then reads what a
+pending-resolution kinds the card can create, type flags (artifact, basic,
+defender, indestructible, devoid, changeling, enchantment), and every printed
+subtype (a Changeling shows every creature type and no other subtype). A **behavior block** (`rl/model/card_behavior.py`) then reads what a
 card's *code* does, so cards that print alike but act differently (Cast Down vs
 Unexpected Fangs, Lightning Bolt vs Galvanic Blast, Dispel vs Mental Note, the
 three Urza lands) no longer share a vector: the shared engine primitives its code
@@ -288,7 +311,8 @@ player a spell targets.
 
 Second, a **scalar vector** (`rl/decision/agent.py`'s `_scalar_features`):
 turn number, lands played, mulligans taken, whose turn, floating mana pool
-by colour, phase, life totals (capped at 200), library sizes, opponent's hand size, and
+by colour, phase, life totals (capped at 200), the life totals again at fine
+resolution (capped at 20, so life 0 to 20 spans the whole [0, 1]), library sizes, opponent's hand size, and
 whether the stack targets either player directly, plus **exact counts** per
 side (permanents by card type, untapped permanents by type, graveyard, exile,
 stack entries) and the agent's own hand size — cardinalities the token encoder
@@ -305,7 +329,10 @@ between decks but the card index mapping:
   a config's `encoder` key (`d_model`, `n_layers`, `dim_feedforward`; heads are always
   `d_model // 16`) sizes FRESH decks' encoders, and every loader reads a saved net's
   shape off its checkpoint (`rl.model.arch.encoder_kwargs_from_state_dict`), so nets of
-  different sizes can play each other. `trunk_hidden` sizes the trunk the same way.
+  different sizes can play each other. `trunk_hidden` sizes the trunk the same way. Both
+  `run_training_pipeline.py` and `run_league.py` read these keys (until 2026-11-18
+  `run_league.py` ignored `encoder`, so a wide-encoder config run through it trained the
+  default encoder under its wide trunk).
   A side with no tokens (e.g. the opponent's empty board early in a game) pools to an
   exact zero summary — never to whichever token happens to come first.
   **Counting.** Attention is a weighted mean, so identical cards add nothing to it: n
@@ -452,6 +479,24 @@ run-config `"ppo"` object; an unknown key is a hard error.
 `ent_coef` defaults to `None` (`rl.training.train.ent_coef_schedule`'s
 0.02 -> 0.005 anneal); a float pins it constant instead.
 
+**Default recipe for new small-league runs (2026-11-20): `training_configs/small_v2.json`**
+(`docs/METHODOLOGY_REVIEW_2026-11.md` 9.4 to 9.6, decisions D8 and D9). It is the "v2" recipe that beat the
+baseline recipe at 20k games/deck (S = 54.9% pooled over two runs per recipe) and again at 50k
+(S50 = 56.7%, with two new v2 runs against the two baseline-recipe runs continued to 50k), and one long v2 run kept gaining to 100k
+games/deck (G = 57.5% against two v2 runs at 50k, decay stretched over 100k; 9.6):
+`games_per_iteration` 96,
+`ppo.gamma` 1.0, `ppo.gae_lambda` 0.97, `ppo.max_token_rows` 40000, plus a linear learning-rate decay
+2e-4 -> 2e-5 over the run. The decay is not a config key (the stock loop has a flat `ppo.lr`); it is
+applied by the launcher, from `src/`:
+`python analysis/eval/run_lr_decay.py --config ../training_configs/<config extending small_v2.json>
+--lean <ceil(total_games / 96)> --lr-start 2e-4 --lr-end 2e-5 --decay-games <total_games>`
+(`run_league.py` semantics: no twin, no in-run checks, `overlap_collect` on). A config extending
+`small_v2.json` must not define its own `ppo` object (a child's replaces its parent's: the loader
+merges shallowly). `baseline_settings.json`, `PPO_DEFAULTS` and the earlier configs are unchanged and
+still describe the baseline recipe (the tests pin them); `main_league.json` keeps its own settings.
+The 4x larger iteration changes two things besides the batch: the mulligan net steps every 768
+games/deck instead of 192 (`MULLIGAN_UPDATE_EVERY` counts iterations), and there are 4x fewer PPO rounds.
+
 `max_token_rows` defaults to `None`: each PPO minibatch (16 whole episodes by late
 training) is replayed in one forward/backward pass, padded to its longest episode, so
 peak GPU memory grows with 16 x that episode (a 700-step episode alone reaches ~10 GB
@@ -463,6 +508,15 @@ chunk's loss is divided by the whole minibatch's real-step count; episodes never
 interact), with peak memory bounded by the budget and about half the padded compute.
 Only an episode that alone exceeds the budget is replayed over it, since the recurrent
 layer needs it whole.
+
+An episode shorter than the longest one in its pass is padded by repeating its last step,
+and the recurrent layer runs on past the end of the game, so a padded step's probability
+ratio means nothing (it can underflow to 0 or overflow to inf). The update pins every
+padded step's log-ratio to exactly 0 before exponentiating it (`rl.training.ppo._ratio_terms`),
+so no padded step can make the loss, a gradient or the KL estimate non-finite (zeroing a
+non-finite value by multiplication gives NaN). Each `ppo` metrics record carries
+`max_abs_log_ratio`, the largest |log-ratio| over the update's real steps: a collapse of
+one step's probability shows there when no mean moves.
 
 `lr` defaults to `2e-4`. `--device cuda` (or `"device"` in the run config;
 falls back to CPU) moves the PPO update — and only the update — to GPU.
@@ -590,10 +644,11 @@ under "Evaluating agents"). Each cadence point:
   gets 4x the games). Metrics: `strength_history` (per deck and anchor) and
   `strength_field` (per opponent deck and anchor).
 - `policy_movement` runs a fixed probe suite (`probe_states_dir`, recorded once
-  with `python -m evaluation probe record`; `data/probe_states/small_league/` holds the
-  4-deck suite) through the current policy and its anchors: JS divergence and
+  with `python -m evaluation probe record`; `small_league.json` points at `data/probe_states/small_league/`, which does
+  not exist until it is recorded from a league trained on the current engine: the engine's 2026-12 oracle fixes changed
+  every deck's action table, and `load_probe` refuses a suite recorded on another table) through the current policy and its anchors: JS divergence and
   top-1 agreement, entropy, and two scale references (snapshots one interval
-  apart; a random net). Skipped without `probe_states_dir`. Metrics:
+  apart; a random net). Skipped without `probe_states_dir`, and for a deck with no probe file. Metrics:
   `policy_movement`, `policy_scale`.
 - `progress_indicator` prints a banner and records `kind=progress_indicator`:
   the pooled score of the current agents against their own ~0.6x-age selves
@@ -666,6 +721,7 @@ entry per invocation (start and end games/deck, argv).
   - `approx_kl`: k3 estimate, last minibatch (policy going into its step)
   - `clip_fraction`: share of ratios clipped, last minibatch
   - `policy_loss_mean / value_loss_mean / entropy_mean / approx_kl_mean / clip_fraction_mean`: the same five, averaged over every minibatch of every epoch run (weighted by real steps); added 2026-11-12, absent from older lines
+  - `max_abs_log_ratio`: largest |log pi_new - log pi_old| over the update's real steps, every minibatch of every epoch run: a policy-collapse alarm that no mean shows (a healthy update is well under 1); added 2026-11-18, absent from older lines
   - `epochs_run`: epochs before target_kl stopped it
   - `explained_variance`: critic fit before the update
   - `adv_std`: raw advantage spread
