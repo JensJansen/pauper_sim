@@ -83,7 +83,7 @@ src/
                                             catalog/, effects/, resolution/, scenario.py
                              src/drl_env/   action-table / legal-mask machinery, including
                                             action_bridge.py (fixed-table / pointer split).
-                             tests/ docs/   its own unit + component suites (the push gate there)
+                             tests/ docs/   its own unit, component and oracle suites (all three gate its pushes)
                            See engine/README.md. Never edit it as part of a main-repo commit without
                            committing inside the submodule first and bumping the pointer.)
 
