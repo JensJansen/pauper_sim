@@ -1,6 +1,6 @@
 """analysis/eval/run_lr_decay.py: the learning-rate schedule and the ppo_update wrapper that applies it.
 
-The Phase 1 branch experiments (docs/METHODOLOGY_REVIEW_2026-11.md, O1/O7) rest on this schedule: a decay that must start at the branch
+The v2 recipe and every branch experiment rest on this schedule: a decay that must start at the branch
 point and not at game 0, and a warmup for freshly initialised networks."""
 import json
 

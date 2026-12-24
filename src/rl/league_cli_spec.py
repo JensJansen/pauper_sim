@@ -36,10 +36,9 @@ def build_arg_parser(description=None):
                          help="Where the PPO update runs. Default cpu (or --run-config's own `device`). "
                               "Collection is always CPU across n_workers processes regardless -- it is "
                               "single-game-at-a-time inference, which a GPU cannot help with -- so this moves "
-                              "only the gradient work, which is ~86%% of session wall time. Measured on this "
-                              "repo's own checkpoints (analysis/eval/bench_gpu_vs_cpu.py): cuda runs ppo_update "
-                              "1.6-2.25x faster with epochs_run identical on both arms, the gap widening with "
-                              "buffer size. Checkpoints are always written on CPU, so a league can move between "
+                              "only the gradient work. Measured 2026-08 on that era's checkpoints: cuda ran "
+                              "ppo_update 1.6-2.25x faster with epochs_run identical on both arms, the gap "
+                              "widening with buffer size. Checkpoints are always written on CPU, so a league can move between "
                               "devices between sessions with no conversion.")
     parser.add_argument("--matchup", nargs=2, metavar=("DECK_A", "DECK_B"), default=None,
                          help="Fixed A-vs-B pairing instead of league opponent sampling (snapshotting off, no "
@@ -97,7 +96,7 @@ def build_arg_parser(description=None):
                               "checkpoint_opponent_rate, pfsp) -- see training_configs/baseline_settings.json. Any "
                               "individual value can still be overridden by passing its own flag explicitly for one "
                               "invocation. A league config can inherit these instead of retyping them via its own "
-                              "top-level \"extends\": \"baseline_settings.json\" -- see training_configs/main_league.json.")
+                              "top-level \"extends\": \"baseline_settings.json\" -- see training_configs/small_league.json.")
     parser.add_argument("--league-config", type=str, default=None, metavar="PATH",
                          help="JSON describing one league (league_name, roster, total_games) -- see "
                               "training_configs/league_*.json. Drives automatic batch sizing whenever "

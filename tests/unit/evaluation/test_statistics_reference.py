@@ -1,4 +1,4 @@
-"""The numbers decisions rest on, against scipy and by simulation (plan P8).
+"""The numbers decisions rest on, against scipy and by simulation.
 
 The 2026-08 plateau reading and the S-vs-L1 A/B both used evaluation.stats / evaluation.verdicts, so these are checked against an
 independent implementation (scipy) and against their own stated error rates (coverage, false-positive rate, power)."""

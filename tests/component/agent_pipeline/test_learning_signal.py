@@ -1,4 +1,4 @@
-"""Learning-signal checks (plan P10): on a task with a known optimum, the PPO loop measurably learns.
+"""Learning-signal checks: on a task with a known optimum, the PPO loop measurably learns.
 
 The task is a bandit written straight into rollout buffers: one fixed state, four legal actions, action 2 pays +1 and the
 rest -1. Actions are sampled from the network's own policy each round and the log-probability stored is the policy's own,

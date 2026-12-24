@@ -1,4 +1,4 @@
-"""A game played by a rollout worker is the game played in process (plan P3, the real-games half).
+"""A game played by a rollout worker is the game played in process (the real-games half).
 
 The worker rebuilds its networks from shipped state dicts, rebuilds the roster tables itself, plays with its own seed, and
 returns its buffer as plain tuples. Run on the same weights and the same seed, that path must record exactly the transitions

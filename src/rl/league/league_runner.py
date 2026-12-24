@@ -1,9 +1,8 @@
 """run_league.py's reusable core: session driving (_run_session), checkpoint/
 progress helpers, event-log writing, and the per-deck network builder. Playing
 agents against each other (eval, validation round robins) lives in evaluation/,
-not here. Extracted so other callers (e.g. speed_benchmarks/training_run.py) can
-import these side-effect-free functions without importing the run_league.py CLI
-script."""
+not here. Kept apart from the run_league.py CLI script so other callers (e.g.
+analysis/eval/run_best_response.py) can import these side-effect-free functions."""
 import copy
 import json
 import os

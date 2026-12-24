@@ -1,4 +1,4 @@
-"""PFSP opponent weighting and the opponent-stats file, against the formula and the spec (plan P4).
+"""PFSP opponent weighting and the opponent-stats file, against the formula and the spec.
 
 test_league.py covers the behaviours (cold start, hardest-matchup bias, persistence); this adds the exact weight formula, the
 sampling frequencies against the weights, the key round trip, isolation between decks, and the corrupt-file contract."""

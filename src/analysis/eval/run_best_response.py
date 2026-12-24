@@ -11,10 +11,11 @@ against the same field (evaluation.play_matchups with AgentRef(deck, <league_dir
 
 Not a faithful reproduction of the league's training conditions: the fresh agent never sees the old DECK agent,
 and the field does not adapt to it. That is the point -- a fixed field isolates "can this deck be played better".
+It trains at the config's flat ppo.lr: the v2 recipe's lr decay lives in run_lr_decay.py and is not applied here.
 
 Usage:
-  python analysis/eval/run_best_response.py --deck elves [--source small_baseline] [--games 50000]
-                  [--config ../training_configs/small_baseline.json] [--out br_elves]
+  python analysis/eval/run_best_response.py --deck elves [--source small_v2] [--games 50000]
+                  [--config ../training_configs/small_v2.json] [--out br_elves]
 """
 import argparse
 import shutil
@@ -34,8 +35,8 @@ from run_league import _resolve_device
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--deck", required=True)
-    ap.add_argument("--source", default="small_baseline")
-    ap.add_argument("--config", default="../training_configs/small_baseline.json")
+    ap.add_argument("--source", default="small_v2")
+    ap.add_argument("--config", default="../training_configs/small_v2.json")
     ap.add_argument("--games", type=int, default=50000, help="games/deck to train the fresh agent")
     ap.add_argument("--out", default=None, help="league dir name under checkpoints/ (default br_<deck>)")
     args = ap.parse_args()

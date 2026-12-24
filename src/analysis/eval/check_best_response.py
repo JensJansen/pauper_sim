@@ -2,7 +2,7 @@
 frozen DECK agent head-to-head and (2) the frozen field, next to that same frozen DECK agent against the same field.
 Score = (wins + 0.5 ties) / games, greedy play, paired seeds, 95% Wilson intervals.
 
-Usage: python analysis/eval/check_best_response.py --deck elves [--source small_baseline] [--ages 2000,5000,...]
+Usage: python analysis/eval/check_best_response.py --deck elves [--source small_v2] [--ages 2000,5000,...]
                                                    [--games 200] [--workers 3]
 """
 import argparse
@@ -28,7 +28,7 @@ def _fmt(results):
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--deck", required=True)
-    ap.add_argument("--source", default="small_baseline")
+    ap.add_argument("--source", default="small_v2")
     ap.add_argument("--ages", default="", help="comma list of games/deck; default: ~5 evenly spaced up to the newest")
     ap.add_argument("--live", action="store_true", help="also test the final live net")
     ap.add_argument("--games", type=int, default=200)

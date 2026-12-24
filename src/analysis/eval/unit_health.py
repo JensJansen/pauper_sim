@@ -1,13 +1,13 @@
 """Unit-level health of a league's networks: are units going inactive, saturating or collapsing in rank as training goes on?
 
-  python analysis/eval/unit_health.py --league small_baseline --ids 26,103,259,519 [--decks a,b] [--games 4] [--seed 0]
+  python analysis/eval/unit_health.py --league small_v2 --ids 26,103,259,519 [--decks a,b] [--games 4] [--seed 0]
                                       [--out FILE.json]
 
 --league is a name under checkpoints/ or a path; --ids are snapshot ids (id k is taken at (k + 1) x 192 games per deck) and the
 word `live` stands for the live networks. States are collected ONCE, by playing the league's LIVE networks (each deck as the
 recorded seat against every deck, sampled play, --games games per pairing), and then replayed through every requested network, so
 every age is measured on the same states. Run it on a new architecture's snapshot at about 5,000 games per deck as the health gate
-of docs/METHODOLOGY_REVIEW_2026-11.md section 8.3; it plays games, so keep it off a training window (6-core budget).
+of docs/PLAN.md section 2; it plays games, so keep it off a training window (6-core budget).
 
 Per layer (per deck, then the mean over decks is printed):
   low_activity_frac  share of units whose mean |activation| is under 2.5% of the layer's mean (the dormant-neuron score of Sokar

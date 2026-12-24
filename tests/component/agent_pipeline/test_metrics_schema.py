@@ -1,4 +1,4 @@
-"""The records a real session writes carry exactly the fields rl.league.metrics.KINDS documents (plan P11).
+"""The records a real session writes carry exactly the fields rl.league.metrics.KINDS documents.
 
 Readers (evaluation, validation, report_metrics, the web app mirror) use .get on an append-only file, so a field that is renamed,
 dropped or added undocumented breaks them silently. A tiny real session is the only honest source of what training emits."""

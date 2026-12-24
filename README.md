@@ -54,13 +54,12 @@ different jobs and are kept apart on purpose:
 | `rl/league` (`league_runner`) | what is training doing right now? | every iteration, inside training | writes `metrics.jsonl` (`ppo`, `mulligan`, `session_start`) |
 | `validation/` | is the league getting stronger? | in-run, every `checks_cadence_pct` of `total_games` (called by `run_training_pipeline.py`) | writes `checks/*.json` + `metrics.jsonl`, mirrors to the web app |
 | `evaluation/` | how strong is agent X against agent Y, from ANY checkpoint dirs? | on demand (`python -m evaluation ...`), and as the engine the checks use | reads checkpoints/snapshots; plays games; no training-loop coupling |
-| `speed_benchmarks/` | how fast is training (seconds per round), not how good? | on demand | throwaway checkpoint dirs; touches no real league |
-| `analysis/` | one-off research scripts (mulligan retraining, snapshot transitivity, GPU-vs-CPU timing, `report_metrics.py`) | on demand | read-only over `checkpoints/` |
+| `analysis/` | one-off research scripts (mulligan retraining, snapshot transitivity, `report_metrics.py`) | on demand | read-only over `checkpoints/` |
 | `webapp_publish/` | get the data in front of the web app | called by the writers above | writes into the `src/webapp` submodule |
 
 Rule of thumb: `validation/` checks are thin wrappers that call `evaluation/`
 and record the result; anything that plays games between agents belongs in
-`evaluation/`; anything that measures wall-clock belongs in `speed_benchmarks/`.
+`evaluation/`.
 The only files left loose in `src/` are the three training entry points
 (`run_training_pipeline.py`, `run_league.py`, `run_rollback.py`) and two shared
 helpers (`config_loader.py`, `repo_paths.py`).
@@ -109,8 +108,7 @@ src/
                                sampling, eviction/archival, disk persistence.
       league_runner.py         run_league.py's core: _run_session, checkpoint/
                                progress helpers (playing agents against each other
-                               lives in evaluation/). Imported
-                               directly by speed_benchmarks/training_run.py.
+                               lives in evaluation/).
     roster.py                Builds shared vocab + per-deck action tables from
                              data/league_decks.json.
     rewards.py                deploy_reward_v6: win/loss reward + dense mana-burn shaping.
@@ -175,24 +173,22 @@ src/
                                Terry Elo + residual vs noise floor. A retrospective,
                                whole-run analysis (not per-checkpoint), so it stays
                                a standalone tool rather than a validation/ check.
-      bench_gpu_vs_cpu.py      CPU-vs-GPU A/B timing for ppo_update.
       run_best_response.py     Best-response diagnostic: trains a from-scratch agent for one deck against the
-                               other decks' frozen final agents (checkpoints/br_<deck>/); see
-                               docs/TRAINING_IMPROVEMENT_PLAN.md.
+                               other decks' frozen final agents (checkpoints/br_<deck>/).
       check_best_response.py   Plays that fresh agent's snapshots against the frozen agent (head-to-head and
                                vs the frozen field).
       run_lr_decay.py          Runs run_training_pipeline.py unchanged with a linear lr decay on the deck
-                               nets (wraps ppo_update in-process; the stock loop has no lr schedule);
-                               see docs/TRAINING_IMPROVEMENT_PLAN.md 2.3a. Also a warmup, a decay start
+                               nets (wraps ppo_update in-process; the stock loop has no lr schedule): how
+                               the v2 recipe is launched. Also a warmup, a decay start
                                offset (a branch from G games/deck decays from G), and --lean N: run_league.py
                                for N iterations (training only, overlap_collect on) instead of the pipeline.
       branch_league.py         Branches a league: a NEW league directory that resumes from an existing one's
                                live nets, mulligan nets, snapshot window and progress (the source is never
                                touched); --reset-dormant also resets the inactive encoder feed-forward units
-                               (ReDo). See docs/METHODOLOGY_REVIEW_2026-11.md O1/O2.
+                               (ReDo).
       unit_health.py           Unit-level health of a league's networks at chosen snapshot ages (inactive,
                                constant and saturated units, effective rank, per layer) on shared states;
-                               the 5k-game health gate of docs/METHODOLOGY_REVIEW_2026-11.md section 8.3.
+                               the 5k-game health gate (docs/PLAN.md section 2).
       profile_games.py         Where a game's wall time goes (decision step vs engine), the forced-decision
                                share, episode lengths and the recorded-decision mix; --cprofile N lists the
                                costliest functions. The baseline for data-throughput work.
@@ -201,7 +197,7 @@ src/
                                to a life total set to 1, value-vs-outcome and calibration, free lethal taken,
                                fatal no-blocks, savable chumps; --suite full adds the override/ablation modes
                                (lethal, chump, aggro, sampled, nomem, nohidden, noprev) paired with mode none
-                               on the same seeds. See docs/METHODOLOGY_REVIEW_2026-12.md P0 and section 8.
+                               on the same seeds.
     mulligan_retrain/        Rebuilding the mulligan model against a frozen main
                              policy — an open investigation.
       train_mulligan.py        --opponent-mode twin | self-mirror: two ablations
@@ -212,9 +208,6 @@ src/
                                (validation/mulligan_audit.py extends
                                audit_land_counts from here with per-deck
                                attribution rather than reimplementing it).
-  speed_benchmarks/        Speed only (seconds/round), never agent quality:
-                           training_run.py benchmarks the real league loop under
-                           different collection configs.
   webapp/                  GIT SUBMODULE (github.com/JensJansen/pauper-sim-replay)
                            — `git submodule update --init` after a plain clone.
                            frontend/ (the React app, built with npm) + app.py
@@ -226,17 +219,18 @@ src/
 data/                      Decklists (*.txt) + league_decks.json roster, probe_states/ (fixed
                            mid-game decision suites for the policy-movement check; none recorded
                            on the current engine yet).
-docs/                      Experiment write-ups and work lists (overlap A/B, sac-cost crash
-                           hypotheses, TODO, cleanup checklist).
-training_configs/          Run-mechanics + league-identity JSON configs (`small_v2.json`: the default
-                           recipe for new small-league runs; `baseline_settings.json` and the earlier
-                           configs describe the baseline recipe).
+docs/                      PLAN.md: where things stand, the open decisions and work, and the ledger
+                           of settled ideas.
+training_configs/          Run-mechanics + league-identity JSON configs: `baseline_settings.json` (run
+                           mechanics), `small_league.json` (the 4-deck league, baseline recipe),
+                           `small_v2.json` (the default recipe), `small_probe_seed.json` (the throwaway
+                           run that seeds the probe suite).
 checkpoints/               Trained weights + vocab.json (gitignored; see below).
 logs/                      Game event logs from --log runs (gitignored).
 ```
 
-**Run scripts from `src/`.** `run_training_pipeline.py`, `run_league.py`, and
-`speed_benchmarks/*` use relative paths like `../data`, `../checkpoints`, and
+**Run scripts from `src/`.** `run_training_pipeline.py`, `run_league.py` and
+the `analysis/` scripts use relative paths like `../data`, `../checkpoints`, and
 `../training_configs`, and the `rl.*`/`validation.*` modules import each
 other by name — resolved by running from `src/`; `game`/`drl_env` come from the installed engine
 submodule (`pip install -e engine`).
@@ -413,7 +407,7 @@ invocation needed.
 
 ```
 cd src
-python run_training_pipeline.py --config ../training_configs/main_league.json [--fresh]
+python run_training_pipeline.py --config ../training_configs/small_league.json [--fresh]
 ```
 
 `run_league.py` itself remains for `--matchup` training and one-off debug
@@ -441,7 +435,7 @@ Key flags:
 - `--snapshot-every` — iterations between registering a snapshot of every
   deck and checkpointing live nets (default 20).
 - `--total-games` (with `--league-config`, e.g.
-  `../training_configs/main_league.json`) — auto-sizing target: instead of
+  `../training_configs/small_league.json`) — auto-sizing target: instead of
   `--n-iterations`, doubles the batch size each invocation until this many
   games/deck have been played.
 - `--checkpoint-opponent-rate` — probability a sampled opponent is a frozen
@@ -461,7 +455,7 @@ than the sequential schedule uses). Measured on the production config (11 decks
 × 60 games, 6 workers): 11.98 → 9.06 s/round (24.4% faster; the ceiling is the
 28% the update takes). The cost is that one-update policy lag, which is
 off-policy data for PPO's ratio/clip to absorb. A paired A/B over 10,020
-games/deck on the 11-deck league (`docs/OVERLAP_AB_RESULTS.md`) found no detectable cost
+games/deck on the 11-deck league (`docs/PLAN.md`, settled) found no detectable cost
 to learning (L1 − S = +0.10 score points, 95% interval [−1.05, +1.25], head-to-head
 51.6% for the sequential arm, indistinguishable PPO statistics) for 24% less wall
 time, so `small_league.json` turns it on; the code default stays `false`. A round
@@ -480,10 +474,10 @@ run-config `"ppo"` object; an unknown key is a hard error.
 0.02 -> 0.005 anneal); a float pins it constant instead.
 
 **Default recipe for new small-league runs (2026-11-20): `training_configs/small_v2.json`**
-(`docs/METHODOLOGY_REVIEW_2026-11.md` 9.4 to 9.6, decisions D8 and D9). It is the "v2" recipe that beat the
+(`docs/PLAN.md`, settled). It is the "v2" recipe that beat the
 baseline recipe at 20k games/deck (S = 54.9% pooled over two runs per recipe) and again at 50k
 (S50 = 56.7%, with two new v2 runs against the two baseline-recipe runs continued to 50k), and one long v2 run kept gaining to 100k
-games/deck (G = 57.5% against two v2 runs at 50k, decay stretched over 100k; 9.6):
+games/deck (G = 57.5% against two v2 runs at 50k, decay stretched over 100k):
 `games_per_iteration` 96,
 `ppo.gamma` 1.0, `ppo.gae_lambda` 0.97, `ppo.max_token_rows` 40000, plus a linear learning-rate decay
 2e-4 -> 2e-5 over the run. The decay is not a config key (the stock loop has a flat `ppo.lr`); it is
@@ -492,8 +486,8 @@ applied by the launcher, from `src/`:
 --lean <ceil(total_games / 96)> --lr-start 2e-4 --lr-end 2e-5 --decay-games <total_games>`
 (`run_league.py` semantics: no twin, no in-run checks, `overlap_collect` on). A config extending
 `small_v2.json` must not define its own `ppo` object (a child's replaces its parent's: the loader
-merges shallowly). `baseline_settings.json`, `PPO_DEFAULTS` and the earlier configs are unchanged and
-still describe the baseline recipe (the tests pin them); `main_league.json` keeps its own settings.
+merges shallowly). `baseline_settings.json`, `PPO_DEFAULTS` and `small_league.json` are unchanged and
+still describe the baseline recipe (the tests pin them).
 The 4x larger iteration changes two things besides the batch: the mulligan net steps every 768
 games/deck instead of 192 (`MULLIGAN_UPDATE_EVERY` counts iterations), and there are 4x fewer PPO rounds.
 
@@ -1112,10 +1106,6 @@ once per clone:
 ```
 git config core.hooksPath .githooks
 ```
-
-`speed_benchmarks/training_run.py` measures the real league loop under
-different collection configs (`seq`, `mp<N>`) over a fresh untrained stack
-— a benchmark, not a test.
 
 ---
 

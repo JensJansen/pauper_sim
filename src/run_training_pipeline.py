@@ -13,7 +13,7 @@ reused for every chunk, same reuse rationale run_league.py's own docstring
 describes. A validation check that raises is logged and skipped -- see
 validation.run_all -- training itself is never aborted by a bad check.
 
-Config (--config, e.g. training_configs/main_league.json): the same schema
+Config (--config, e.g. training_configs/small_league.json): the same schema
 run_league.py reads (run-mechanics + league identity, "extends"-composable
 via config_loader), plus create_training_league (bool, default False),
 checks_cadence_pct (default 5), checks_games (default 50), and the history
@@ -39,7 +39,7 @@ target. No validation checks run during the twin's own build; nothing
 consumes them until it has weights to be compared against.
 
 Usage:
-  python run_training_pipeline.py --config training_configs/main_league.json [--fresh]
+  python run_training_pipeline.py --config ../training_configs/small_league.json [--fresh]
 """
 import argparse
 import shutil
@@ -65,7 +65,7 @@ def _build_arg_parser():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--config", required=True, metavar="PATH",
                     help="A league config (run_league.py's own schema, extends-composable) -- see "
-                         "training_configs/main_league.json. Everything about this run is config-driven; "
+                         "training_configs/small_league.json. Everything about this run is config-driven; "
                          "there is deliberately no other flag besides --fresh.")
     ap.add_argument("--fresh", action="store_true",
                     help="Wipe this league's entire checkpoint tree (live.pt/mulligan.pt/snapshots/archive/"

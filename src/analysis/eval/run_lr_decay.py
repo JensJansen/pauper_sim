@@ -13,9 +13,9 @@ logs/lr_<league>.jsonl.
 Two ways to run it:
   default      the stock run_training_pipeline.py (collection, schedules, validation checks, publishing)
   --lean N     run_league.py for N iterations: training only (no validation tick, nothing published, no twin), with
-               overlap_collect on as in the pipeline. What the branch experiments of docs/METHODOLOGY_REVIEW_2026-11.md use.
+               overlap_collect on as in the pipeline.
 
-Usage (from src/): python analysis/eval/run_lr_decay.py --config ../training_configs/small_lrdecay.json
+Usage (from src/): python analysis/eval/run_lr_decay.py --config ../training_configs/small_v2.json
                        [--lr-start 2e-4] [--lr-end 2e-5] [--decay-games 25000] [--decay-start-games 0] [--warmup-games 0]
                        [--lean N_ITERATIONS]
 A branch from a league already at G games/deck decays from G with --decay-start-games G (the schedule is keyed on cumulative games).

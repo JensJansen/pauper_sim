@@ -224,46 +224,21 @@ def test_trunk_width_is_read_off_an_existing_checkpoint_not_the_config():
     assert trunk_hidden_from_deck_checkpoint(str(CHECKPOINTS_DIR / "nope" / "live.pt")) is None
 
 
-# main_league.json's own, currently-deliberate exceptions to "inherit, don't
-# duplicate" -- see its _note field for the reasoning behind each (10 workers/
-# 60 games-per-iteration for wall-clock throughput on this machine's 12 logical
-# cores, dividing evenly with no stragglers; checkpoint_opponent_rate raised to
-# 0.30 alongside stratify_0land_pct so forced-0-land-hand mulligan exposure has
-# a frozen-snapshot opponent to fire against -- see rl.training.train.
-# collect_rollout's own docstring). Anything NOT in this set must still come
-# from baseline_settings.json untouched -- this pins the original bug the test
-# below caught (retyping EVERY mechanics field, not a chosen few) without
-# blocking today's narrow, documented overrides.
-_MAIN_LEAGUE_DELIBERATE_OVERRIDES = {"n_workers", "games_per_iteration", "checkpoint_opponent_rate"}
-
-
-def test_main_league_inherits_mechanics_instead_of_duplicating_them():
-    """main_league.json used to retype every baseline_settings.json mechanics
-    field (games_per_iteration, checkpoint_opponent_rate, pfsp_power, ...);
-    it now extends the file instead, so the two structurally cannot drift
-    apart the way a manual copy could -- except for
-    _MAIN_LEAGUE_DELIBERATE_OVERRIDES, each individually chosen and documented
-    in main_league.json's own _note, not a wholesale copy."""
+def test_small_league_inherits_mechanics_instead_of_duplicating_them():
+    """A league config extends baseline_settings.json instead of retyping its mechanics fields, so the two cannot
+    drift apart the way a manual copy did once (the old main_league.json retyped every one)."""
     from repo_paths import REPO_ROOT
     from config_loader import load_config
     cfgs = REPO_ROOT / "training_configs"
-    raw_main = json.loads((cfgs / "main_league.json").read_text())
-    assert raw_main.get("extends") == "baseline_settings.json"
-    dup = set(MECHANICS) & raw_main.keys()
-    assert dup <= _MAIN_LEAGUE_DELIBERATE_OVERRIDES, (
-        f"main_league.json duplicates {dup - _MAIN_LEAGUE_DELIBERATE_OVERRIDES} instead of inheriting "
-        f"them via extends")
+    raw = json.loads((cfgs / "small_league.json").read_text())
+    assert raw.get("extends") == "baseline_settings.json"
+    dup = set(MECHANICS) & raw.keys()
+    assert not dup, f"small_league.json duplicates {dup} instead of inheriting them via extends"
 
-    resolved = load_config(str(cfgs / "main_league.json"))
+    resolved = load_config(str(cfgs / "small_league.json"))
     default = json.loads((cfgs / "baseline_settings.json").read_text())
     for k in MECHANICS:
-        if k in _MAIN_LEAGUE_DELIBERATE_OVERRIDES:
-            continue
         assert resolved[k] == default[k]
-
-    # The full manifest, not a subset -- this league's whole point is the 11-deck meta.
-    manifest = json.loads((REPO_ROOT / "data" / "league_decks.json").read_text())
-    assert set(resolved["roster"]) == set(manifest), "main league must carry the full manifest roster"
 
 
 def test_small_league_opts_into_an_auto_managed_training_league():
@@ -280,17 +255,17 @@ def test_small_league_opts_into_an_auto_managed_training_league():
     assert raw["create_training_league"] is True
 
 
-def test_bench_config_overrides_inherited_create_training_league_to_false():
-    """benchmarking_league.json extends small_league.json, which opts into an
-    auto-managed training league -- overridden to false here so a benchmark
-    timing run doesn't inherit round_robin_training's wall-time (or a
-    from-scratch twin build), which it exists specifically to exclude. Pins
-    that an extending file's explicit false actually overrides the base's
-    value rather than the merge treating an absent-vs-false key the same way."""
+def test_an_extending_configs_explicit_false_overrides_an_inherited_true():
+    """small_probe_seed.json extends small_league.json, which opts into an
+    auto-managed training league, and sets create_training_league to false: a
+    throwaway seed run needs no twin. Pins that an extending file's explicit
+    false actually overrides the base's value rather than the merge treating
+    an absent-vs-false key the same way."""
     from repo_paths import REPO_ROOT
     from config_loader import load_config
     cfgs = REPO_ROOT / "training_configs"
-    resolved = load_config(str(cfgs / "benchmarking_league.json"))
+    assert json.loads((cfgs / "small_league.json").read_text())["create_training_league"] is True
+    resolved = load_config(str(cfgs / "small_probe_seed.json"))
     assert resolved["create_training_league"] is False
 
 

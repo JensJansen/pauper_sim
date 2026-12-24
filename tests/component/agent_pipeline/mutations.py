@@ -1,6 +1,6 @@
 """Planted bugs for the AGENT-PIPELINE component (rl/training, rl/league, rl/model/mulligan, rl/decision, evaluation, run_rollback,
 config_loader). Maintained jointly with the repo owner: when behavior changes, add the mutation that guards it, and treat any
-survivor as a hole in the tests, not a nuisance. Plan: planning/AGENT_PIPELINE_TEST_PLAN.md (section 6).
+survivor as a hole in the tests, not a nuisance.
 
 Run:  python tests/support/mutation_sweep.py agent_pipeline          (all)  |  ... agent_pipeline 3 7  |  ... --baseline
 

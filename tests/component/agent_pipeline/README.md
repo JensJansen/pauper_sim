@@ -1,7 +1,7 @@
 # Component: agent pipeline (training, league, evaluation numbers, checkpoints)
 
-The non-engine, non-replay code that turns games into a trained policy and judges it. Plan:
-[`planning/AGENT_PIPELINE_TEST_PLAN.md`](../../../planning/AGENT_PIPELINE_TEST_PLAN.md) (decisions Q1-Q6 recorded there).
+The non-engine, non-replay code that turns games into a trained policy and judges it. The owner's decisions the tests cite
+as Q2 to Q6 are under Method notes.
 
 **Contract.** (A) the PPO update's maths equals an independent reference; (B) what rollouts record is lossless, attributed to the
 right seat and bucket, and legal under its own mask, in process and across the worker boundary; (C) the league pool weights and
@@ -41,9 +41,10 @@ exactly the named snapshot and a session killed at any checkpoint write resumes;
 
 ## Method notes
 
-Decisions of 2026-11-12: a resumed run need only restore the saved state exactly (no bit-identical continuation); a horizon
-timeout scores -1 for both seats and is terminal for GAE (a timeout should never occur: decking is an instant loss); `ppo_update`
-keeps its last-minibatch numbers and ADDS `*_mean` fields; a stored action its own mask forbids raises. Reference implementations
+Owner decisions of 2026-11-12: (Q2) a resumed run need only restore the saved state exactly (no bit-identical continuation);
+(Q3) a horizon timeout scores -1 for both seats and is terminal for GAE (a timeout should never occur: decking is an instant
+loss); (Q4) tests may use `scipy`; (Q5) `ppo_update` keeps its last-minibatch numbers and ADDS `*_mean` fields; (Q6) a stored
+action its own mask forbids raises. Reference implementations
 are written from the maths, not copied from the code under test; the independence limit (same author) is the usual one.
 
 **Cost.** ~4.5 min for the component plus the unit files it lists. **Planted bugs.** `mutations.py`

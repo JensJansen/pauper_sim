@@ -1,4 +1,4 @@
-"""The policy-movement probe on real games (plan P0/P8): a recorded probe set, read back through a network, gives well-formed
+"""The policy-movement probe on real games: a recorded probe set, read back through a network, gives well-formed
 action distributions that do not depend on how they are batched, survive the save/load round trip, and refuse a changed action
 table. validation.policy_movement and the progress indicator stand on these numbers."""
 

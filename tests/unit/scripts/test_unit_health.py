@@ -1,7 +1,7 @@
 """analysis/eval/unit_health.py: the layer measures on matrices whose answer is known, and the replay on a tiny network.
 
-The tool exists so the 5k-game health gate (docs/METHODOLOGY_REVIEW_2026-11.md, 8.3) is a command, not a one-off script; these
-tests pin what each number means, so a threshold quoted from the review keeps meaning the same thing."""
+The tool exists so the 5k-game health gate (docs/PLAN.md section 2) is a command, not a one-off script; these
+tests pin what each number means, so a threshold quoted there keeps meaning the same thing."""
 import pytest
 import torch
 

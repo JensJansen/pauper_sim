@@ -20,7 +20,6 @@ checkpoints/*/session.txt
 checkpoints/*/progress.json
 
 # Local planning notes -- never committed.
-planning/
 replays/
 todo/
 tests/.cache/

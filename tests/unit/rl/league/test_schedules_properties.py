@@ -1,4 +1,4 @@
-"""Schedules and progress bookkeeping as properties (plan P5): they are keyed on CUMULATIVE games, so a run split into many
+"""Schedules and progress bookkeeping as properties: they are keyed on CUMULATIVE games, so a run split into many
 sessions behaves as one run. test_run_league.py (integration) covers the end-to-end cases; these are the invariants."""
 import json
 import random

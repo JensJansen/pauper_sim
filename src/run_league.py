@@ -39,11 +39,9 @@ Usage:
   python run_league.py --matchup DECK_A DECK_B [--games N] [--log PATH]
       Fixed A-vs-B pairing, no league opponent sampling, no auto-sizing.
 
-This script is a thin CLI wrapper: every reusable piece (session driving,
-eval-mode functions, checkpoint/progress helpers) lives in
-rl.league.league_runner -- speed_benchmarks/training_run.py imports that
-directly rather than importing this script for its side-effect-free
-functions.
+This script is a thin CLI wrapper: session driving and the checkpoint/progress
+helpers live in rl.league.league_runner, and --eval's games are played by
+evaluation.roundrobin.
 """
 from concurrent.futures import ProcessPoolExecutor
 

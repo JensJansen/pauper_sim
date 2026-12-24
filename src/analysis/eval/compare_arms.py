@@ -4,9 +4,9 @@ Score is A's: (wins + 0.5 ties) / games. Per-deck rows show whether the sign agr
 
 --b-ids pairs A's --ids with DIFFERENT B snapshot ids (position by position; one id is used for every A id). With
 --a and --b the same league this is the continue-vs-stop anchor test: the league's later snapshots against its own
-earlier ones, e.g. --a small_baseline --b small_baseline --ids 288 --b-ids 259 (~55.5k vs ~49.9k games/deck).
+earlier ones, e.g. --a small_v2 --b small_v2 --ids 288 --b-ids 259 (~55.5k vs ~49.9k games/deck).
 
-Usage: python analysis/eval/compare_arms.py --a small_lrdecay --b small_baseline --ids 127,128,129 [--games 300]
+Usage: python analysis/eval/compare_arms.py --a <arm league> --b small_v2 --ids 127,128,129 [--games 300]
                                             [--b-ids 259] [--workers 6] [--out ../logs/compare.json]
 """
 import argparse

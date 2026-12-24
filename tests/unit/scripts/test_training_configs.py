@@ -1,4 +1,4 @@
-"""Every committed training config is loadable, uses only keys the launchers read, and describes a league that can run (plan P9).
+"""Every committed training config is loadable, uses only keys the launchers read, and describes a league that can run.
 
 A key nobody reads is a typo that would be silently ignored for a multi-day run, so the allowed set is not written here: it is
 read out of run_league.py and run_training_pipeline.py (every cfg / run_cfg / league_cfg key they look up)."""
@@ -34,7 +34,7 @@ def test_the_key_scan_finds_the_keys_the_launchers_read():
 
 
 def test_there_are_configs_to_check():
-    assert len(CONFIGS) >= 5
+    assert {p.name for p in CONFIGS} >= {"baseline_settings.json", "small_league.json", "small_v2.json", "small_probe_seed.json"}
 
 
 @pytest.mark.parametrize("path", CONFIGS, ids=lambda p: p.name)

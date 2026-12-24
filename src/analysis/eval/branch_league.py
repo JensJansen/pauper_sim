@@ -1,8 +1,8 @@
 """Branches a league: a NEW league directory holding the live networks, mulligan networks, opponent snapshots and progress of an
 existing one, optionally with the inactive feed-forward units of the encoder reset (ReDo, Sokar et al. 2023).
 
-  python analysis/eval/branch_league.py --src small_baseline --dst small_br_const
-  python analysis/eval/branch_league.py --src small_baseline --dst small_br_reset --reset-dormant [--threshold 0.025] [--games 4] [--seed 0]
+  python analysis/eval/branch_league.py --src small_v2 --dst small_v2_br_const
+  python analysis/eval/branch_league.py --src small_v2 --dst small_v2_br_reset --reset-dormant [--threshold 0.025] [--games 4] [--seed 0]
 
 --src / --dst are names under checkpoints/ (or paths). The source is never touched and an existing --dst is refused: a branch is a
 fresh league that resumes from the source's state, so the source's run stays exactly as it was. Copied per deck: live.pt (network +

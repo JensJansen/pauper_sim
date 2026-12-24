@@ -1,4 +1,4 @@
-"""Absolute-quality probes of one league's agents (docs/METHODOLOGY_REVIEW_2026-12.md, P0 and Appendix B): does the critic
+"""Absolute-quality probes of one league's agents: does the critic
 respond to life totals, does the policy take free lethal and chump when it must, is the value calibrated.
 
 Mirror games only (a deck against itself). Seat 0 is the subject; seat 1 is the same net, always greedy. --games games per

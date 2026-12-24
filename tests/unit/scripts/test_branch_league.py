@@ -1,5 +1,5 @@
 """analysis/eval/branch_league.py: a branch is a NEW league resuming from an existing one, optionally with its inactive encoder
-feed-forward units reset (docs/METHODOLOGY_REVIEW_2026-11.md, O1/O2).
+feed-forward units reset (ReDo).
 
 What must hold: the source league is never touched; the reset changes exactly the inactive units and nothing else; a reset unit
 leaves the network's function unchanged at once (zero outgoing weights) and starts with clean Adam moments."""

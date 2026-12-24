@@ -1,4 +1,4 @@
-"""Rollback and crash-recovery of a league directory (plan P6).
+"""Rollback and crash-recovery of a league directory.
 
 Contract: `run_rollback` puts back exactly the snapshot it was asked for, touches nothing else, and is itself reversible; a
 session killed at ANY checkpoint write leaves a directory the next session resumes from, with progress.json never ahead of

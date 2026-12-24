@@ -1,4 +1,4 @@
-"""Rollout-collection invariants on real games (plan P2): what collect_rollout records is well-formed, attributed to the
+"""Rollout-collection invariants on real games: what collect_rollout records is well-formed, attributed to the
 right seat and bucket, and legal under its own stored mask. The update-side replay of the same data is
 tests/component/training/test_rollout_update_equivalence.py; the maths of the update is tests/unit/rl/training/test_ppo_math.py.
 
@@ -95,7 +95,7 @@ def test_a_mirror_pools_both_seats_into_one_bucket():
 
 
 def test_a_horizon_timeout_scores_minus_one_for_both_seats_and_is_well_formed():
-    """Owner-confirmed contract (plan Q3): a cut-off game has no winner and each recorded seat gets -1 on its last step."""
+    """Owner-confirmed contract (decision Q3, README.md): a cut-off game has no winner and each recorded seat gets -1 on its last step."""
     buffers, winners, _p = _run("mono_red_madness", "mono_red_madness", ["m", "m"], n_games=3, horizon=2, seed=4)
     assert winners == [None] * 3
     eps = _episodes(buffers["m"])
@@ -105,7 +105,7 @@ def test_a_horizon_timeout_scores_minus_one_for_both_seats_and_is_well_formed():
 
 @pytest.mark.parametrize("deck_a,deck_b,record_as", CASES)
 def test_every_recorded_action_is_legal_under_its_own_stored_mask(deck_a, deck_b, record_as):
-    """The property ppo_update now enforces (plan Q6), checked at the source on real games."""
+    """The property ppo_update now enforces (decision Q6, README.md), checked at the source on real games."""
     buffers, _w, _p = _run(deck_a, deck_b, record_as, n_games=3, seed=5)
     for name, buf in buffers.items():
         for i in range(len(buf)):

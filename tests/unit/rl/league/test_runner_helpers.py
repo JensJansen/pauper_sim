@@ -1,4 +1,4 @@
-"""league_runner's small helpers that had no direct test (plan P0/P5): the mulligan flush, the event-log writer and its JSON
+"""league_runner's small helpers that had no direct test: the mulligan flush, the event-log writer and its JSON
 fallback, and the snapshot step's bookkeeping."""
 import json
 

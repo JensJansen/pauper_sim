@@ -1,4 +1,4 @@
-"""Ledger gate (plan P0): every public function and class of the agent pipeline is named by at least one test.
+"""Ledger gate: every public function and class of the agent pipeline is named by at least one test.
 
 The scope is the non-engine, non-replay source: src/rl, src/evaluation, src/validation and the run_* / config scripts. "Named"
 is a word match in any test file -- a coarse floor, not coverage, but it stops a new public entry point arriving with no test at

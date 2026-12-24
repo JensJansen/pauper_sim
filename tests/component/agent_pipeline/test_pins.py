@@ -1,4 +1,4 @@
-"""Golden pins for what a saved checkpoint and a metrics line must look like (plan P12).
+"""Golden pins for what a saved checkpoint and a metrics line must look like.
 
 * the parameter names and shapes of a deck network (default encoder, fixed synthetic vocabulary and action count) and of its
   mulligan network: a change here silently invalidates every saved checkpoint and every snapshot in a running league;

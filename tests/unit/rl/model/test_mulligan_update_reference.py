@@ -1,4 +1,4 @@
-"""The mulligan model's REINFORCE step against a plain reference (plan P7): loss = (-sum logp * (r - V) + 0.5 * sum (V - r)^2
+"""The mulligan model's REINFORCE step against a plain reference: loss = (-sum logp * (r - V) + 0.5 * sum (V - r)^2
 - ENTROPY_COEF * sum H) / n, a forced keep re-masked, the value head fit by its own loss, a no-op on an empty batch.
 
 Built on a tiny net with empty hands (an empty token list) and lr 0, so the weights do not move while the loss is measured."""

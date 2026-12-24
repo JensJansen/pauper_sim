@@ -1,4 +1,4 @@
-"""evaluation.history's age ladder and the deck listing (plan P0): which snapshot is "the deck at N games", which rungs a periodic
+"""evaluation.history's age ladder and the deck listing: which snapshot is "the deck at N games", which rungs a periodic
 check may use, and which decks a league directory offers."""
 import json
 

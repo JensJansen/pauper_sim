@@ -1,6 +1,6 @@
 """Where does a game's wall time go, and what are its decisions made of?
 
-  python analysis/eval/profile_games.py --league small_baseline [--decks a,b] [--games 3] [--seed 0] [--cprofile 25]
+  python analysis/eval/profile_games.py --league small_v2 [--decks a,b] [--games 3] [--seed 0] [--cprofile 25]
                                         [--out FILE.json]
 
 --league is a name under checkpoints/ or a path. Plays real games between the league's LIVE networks (sampled play as in training,
@@ -15,7 +15,7 @@ one process, one CPU thread; --games games per ordered deck pairing, mirrors inc
                                    POINTER for a pick among board tokens
 --cprofile N also plays the same games under cProfile and prints the N costliest functions by cumulative time (profiling inflates
 interpreter overhead, so read those shares as indicative).
-This is the baseline the data-throughput work (docs/METHODOLOGY_REVIEW_2026-11.md, O8) is measured against. It plays games, so keep
+This is the baseline the throughput work (P7 in docs/PLAN.md) is measured against. It plays games, so keep
 it off a training window (6-core budget)."""
 import argparse
 import collections

@@ -1,4 +1,4 @@
-"""Padded steps in a PPO update must never put a non-finite number into the update (docs/METHODOLOGY_REVIEW_2026-11.md, 4.6).
+"""Padded steps in a PPO update must never put a non-finite number into the update.
 
 ppo_update replays ragged episodes in a rectangular grid: a short episode is padded by repeating its last transition, and the
 recurrent layer keeps running on past the end of the game. The probability ratio at such a step means nothing, and every loss term

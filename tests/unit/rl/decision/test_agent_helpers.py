@@ -1,4 +1,4 @@
-"""The small pure helpers of rl.decision.agent (plan P7): the padded full mask, the Pass test, the previous-pointer tensors, and
+"""The small pure helpers of rl.decision.agent: the padded full mask, the Pass test, the previous-pointer tensors, and
 the loud all-False failure. The decision flow itself is test_agent.py."""
 import numpy as np
 import pytest

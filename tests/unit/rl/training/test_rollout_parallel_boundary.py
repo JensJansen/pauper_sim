@@ -1,4 +1,4 @@
-"""The worker boundary of league rollout collection (plan P3): what crosses between the main process and the workers.
+"""The worker boundary of league rollout collection: what crosses between the main process and the workers.
 
 Pure-function tests with synthetic buffers and a recording stand-in for the executor; the one test that plays real games
 through the worker is tests/component/agent_pipeline/test_worker_equivalence.py."""

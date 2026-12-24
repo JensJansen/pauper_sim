@@ -1,4 +1,4 @@
-"""PPO update math against independent references (plan P1, planning/AGENT_PIPELINE_TEST_PLAN.md).
+"""PPO update math against independent references (tests/component/agent_pipeline/README.md).
 
 GAE, advantage normalisation, the clipped surrogate, the value loss, the entropy term, the k3 KL estimate, the clip
 fraction, gradient clipping and the target_kl early stop are each checked on a constructed batch (tests/support/
