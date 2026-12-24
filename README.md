@@ -637,8 +637,8 @@ under "Evaluating agents"). Each cadence point:
   `strength_field` (per opponent deck and anchor).
 - `policy_movement` runs a fixed probe suite (`probe_states_dir`, recorded once
   with `python -m evaluation probe record`; `small_league.json` points at `data/probe_states/small_league/`, recorded
-  from `small_probe_seed.json`'s league (empty for now: the 2026-12-23 suite stopped loading on the Undercity row
-  and was deleted, so it is recorded again before the next run); `load_probe` refuses a suite recorded on another action table, so an
+  from `small_probe_seed.json`'s league (recorded again on 2026-12-24, after the 2026-12-23 suite stopped loading on
+  the Undercity row and was deleted); `load_probe` refuses a suite recorded on another action table, so an
   engine change to a deck's table means recording it again) through the current policy and its anchors: JS divergence and
   top-1 agreement, entropy, and two scale references (snapshots one interval
   apart; a random net). Skipped without `probe_states_dir`, and for a deck with no probe file. Metrics:
