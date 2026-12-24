@@ -162,6 +162,36 @@ def test_frozen_opponent_deck_is_played_but_never_updated(pretrained_league, tmp
     assert len(list((league / "boggles").glob("snapshot_*.pt"))) == snapshots_before, "only train decks are snapshotted"
 
 
+def test_exploit_trains_on_from_the_source_agent_against_itself_frozen(pretrained_league, tmp_path, monkeypatch):
+    """run_best_response.exploit (P4): the learner trains on from the source league's own agent; every mirror game is
+    against that agent frozen, the one snapshot in its pool; the field never moves; each age is kept outside the pool."""
+    from analysis.eval import run_best_response
+    from rl.league.league import LeaguePool
+
+    draws, real_sample = [], LeaguePool.sample_opponent
+    monkeypatch.setattr(LeaguePool, "sample_opponent", lambda self, *a, **kw: draws.append(real_sample(self, *a, **kw))
+                        or draws[-1])  # the in-process executor keeps every draw in this process
+    src, out = _copy(pretrained_league, tmp_path), tmp_path / "xp"
+    start = json.loads((src / "progress.json").read_text())["cumulative_games_per_deck"]
+    _seed()
+    run_best_response.exploit(src, out, "elves", ROSTER, 4, 2, 4, InProcessExecutor(), 2,
+                              trunk_hidden=TRUNK, ppo_hparams={"n_epochs": 1})
+    assert [p.name for p in (out / "elves").glob("snapshot_*.pt")] == ["snapshot_0.pt"], "the learner never snapshots"
+    assert sorted(int(p.name) for p in (out / "ages").iterdir()) == [4, 8]
+    assert _same(_weights(out, "elves"), _weights(out / "ages" / "8", "elves")), "the last age is the final learner"
+    assert json.loads((out / "progress.json").read_text())["cumulative_games_per_deck"] == start + 8
+    assert _same(_weights(src, "boggles"), _weights(out, "boggles")), "the field must not move"
+    origin, learner = _weights(src, "elves"), _weights(out, "elves")
+    frozen = torch.load(out / "elves" / "snapshot_0.pt", map_location="cpu", weights_only=False)["state_dict"]
+    assert _same(frozen, origin), "the mirror opponent is the source's agent, frozen"
+    assert not _same(origin, learner), "the learner must keep training"
+    # A few Adam steps move a weight by about the learning rate each; a fresh init sits ~0.1 or more away.
+    assert max((learner[k] - origin[k]).abs().max().item() for k in origin) < 0.05, "it starts as the source's agent"
+    assert len(draws) == 8
+    assert all(path is not None and path.endswith("snapshot_0.pt") for deck, path in draws if deck == "elves"), \
+        "every mirror game is against the frozen agent"
+
+
 def test_mulligan_frozen_session_logs_no_mulligan_updates(tmp_path):
     records = _session(tmp_path, train_mulligan=False)
     assert not [r for r in records if r["kind"] == "mulligan"]

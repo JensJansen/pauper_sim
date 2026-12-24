@@ -24,9 +24,9 @@ and `tests/component/action_space/PLAN.md`.
 - **Recipe:** v2 (`training_configs/small_v2.json`). The learning rate falls linearly from 2e-4 to 2e-5 over the run
   (applied by `src/analysis/eval/run_lr_decay.py`). It uses gamma 1, lambda 0.97 and 96 games per deck per iteration.
   The fine-resolution life columns (P1) are standard in every deck network.
-- **Probe suite:** none at the moment. The 2026-12-23 suite stopped loading when every table gained a
-  `Choose: Undercity` row (D-59), and was deleted with the agents it was recorded from. Until it is recorded again,
-  `policy_movement` skips.
+- **Probe suite:** `data/probe_states/small_league`, recorded again on 2026-12-24 from the retrained
+  `small_probe_seed` (since moved to `archive/checkpoints/`). The 2026-12-23 suite stopped loading when every table
+  gained a `Choose: Undercity` row (D-59), and was deleted with the agents it was recorded from.
 - **Training restarted** on 2026-12-24. It was stopped on 2026-12-23, at about 1,200 games per deck of `small_v2`,
   for the engine fixes from D-47 on and the cleanup. Those changed the card feature widths (to 295, 56 and 351), and
   the deck networks now also read who holds the initiative and where each dungeon marker is (20 more scalars, owner,
@@ -103,17 +103,21 @@ What the runs so far have shown about measurement:
        decides.
      - Anything else is a fail. Item 3 builds on the record either way.
      - Reported, not ruled on: the same reading at 20k (ids 102 to 104), and the quality probes.
-   - On branch `memory-record` in both repos, in worktrees, so the main checkout stays on `main` while the baseline
-     trains. A GRU reading the record is the fallback, only if attention trains badly: recurrent recall fades past
-     about 250 steps (Ni et al. 2023).
+   - Built in the main checkout (owner, 2026-12-24: no worktrees where avoidable), on a branch `memory-record` in both
+     repos, once both baselines and P4 have run: it changes the engine and the network those runs import. A GRU
+     reading the record is the fallback, only if attention trains badly: recurrent recall fades past about 250 steps
+     (Ni et al. 2023).
 3. **The opponent's hand as an auxiliary target** (owner, 2026-12-24: the experiment after item 2). A head predicts
    the opponent's hand from the record; the true hand is a training label only, never an input.
 4. **P4, exploitability** (D14, owner, 2026-12-24: run it on the new baseline; it runs first, once both baseline runs
    finish, before the memory arm's runs). For each deck, a learner starts from the main agent's weights and trains 10k
    to 20k games against the frozen main agents only. Its score against them, minus the frozen agent's own score in the
    same matchups (50% in the mirror), is that deck's exploitability.
-   - Cost: about a day of work, plus 1.7 to 3.4 hours of machine time. `run_best_response.py` already trains against a
-     frozen field, but from scratch: it needs a start from the main agent's weights.
+   - Built 2026-12-24: `run_best_response.py --exploit` trains the learner (the mirror's frozen agent is the one
+     snapshot in its pool; its ages are kept outside it), and `check_best_response.py --exploit` reads it.
+   - The run: `small_v2`'s final agents, 19,968 games per deck at a flat 2e-4 (the decay ended at 2e-5, so a resumed
+     optimizer would barely move), ages every 2,496 games, each read with 300 games per frozen opponent. About 4 hours.
+     Queued in `logs/p4_2026-12-25/run_p4.ps1`, which waits for the restart queue's `finished` line.
    - Exploiters as league members: skipped for now (owner, 2026-12-24).
 5. **P5, explicit decision context.** Add a one-hot of the pending decision's kind to the scalars, and a token flag for
    the object it concerns. The agents currently infer the decision from their previous action: removing it drops

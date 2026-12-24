@@ -174,9 +174,11 @@ src/
                                whole-run analysis (not per-checkpoint), so it stays
                                a standalone tool rather than a validation/ check.
       run_best_response.py     Best-response diagnostic: trains a from-scratch agent for one deck against the
-                               other decks' frozen final agents (checkpoints/br_<deck>/).
-      check_best_response.py   Plays that fresh agent's snapshots against the frozen agent (head-to-head and
-                               vs the frozen field).
+                               other decks' frozen final agents (checkpoints/br_<deck>/). With --exploit, P4's
+                               exploitability measurement: the league's own agent trains on against every frozen
+                               final agent, itself in the mirror (checkpoints/xp_<source>_<deck>/).
+      check_best_response.py   Plays that learner's snapshots (with --exploit, its kept ages) against the frozen
+                               agent (head-to-head and vs the frozen field); --exploit adds the exploitability.
       run_lr_decay.py          Runs run_training_pipeline.py unchanged with a linear lr decay on the deck
                                nets (wraps ppo_update in-process; the stock loop has no lr schedule): how
                                the v2 recipe is launched. Also a warmup, a decay start
