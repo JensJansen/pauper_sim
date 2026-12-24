@@ -513,3 +513,27 @@ def test_a_tucking_agent_can_see_the_card_it_is_tucking():
     assert len(tokens) == 1, f"the tucked card must be observable, got {len(tokens)} tokens"
     assert tokens[0][0] == vocab.index("Priest of Titania")
     assert tokens[0][1][-SLOTS_AFTER_TARGETING] == 1.0, "the single tuck card is always the decision focus"
+
+
+@pytest.mark.deviation("D-72")
+def test_lead_the_stampede_shows_its_caster_the_cards():
+    """D-72, an unauthorized deviation (engine/tests/oracle/REPORT.md): Lead the Stampede's caster looks at the top
+    five cards, which begin_select_to_hand parks in pending["remaining"], off every zone, and its Keep/Bottom rows
+    name no card. A player sees every card they look at, so the "revealed" zone should tokenize them for the caster,
+    as it does a scry's. Fails by design until it does."""
+    decklist = game.parse_decklist_file("../data/elves.txt")
+    vocab = CardVocab([decklist])
+    seat0, seat1 = PlayerState(on_the_play=True), PlayerState(on_the_play=False)
+    state = GameState(on_the_play=True, players=[seat0, seat1])
+    looked_at = ["Llanowar Elves", "Forest", "Priest of Titania", "Winding Way", "Quirion Ranger"]
+    seat0.library = [game.CARD_DEFS[n] for n in looked_at]
+    game.begin_select_to_hand(state, 5, lambda c: c.card_type == game.CardType.CREATURE, lambda s: None)
+
+    zone_start = STATIC_FEATURE_DIM + DYNAMIC_FEATURE_DIM - len(ZONES) - 1
+    seen = sorted(
+        next(n for n, i in vocab.name_to_index.items() if i == idx)
+        for idx, row, _ident in build_token_set(state, 0, vocab)
+        if ZONES[[row[zone_start + i] for i in range(len(ZONES))].index(1.0)] == "revealed"
+    )
+    assert seen == sorted(looked_at), f"D-72: the caster must see the five cards it looks at, got {seen}"
+    assert build_token_set(state, 1, vocab) == [], "the opponent sees none of them"

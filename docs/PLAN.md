@@ -16,9 +16,9 @@ and `tests/component/action_space/PLAN.md`.
 
 ## 1. Where things stand
 
-- **Engine:** `c733cc2`. The per-card oracle-conformance suite found deviations D-01 to D-71. Each is fixed or
-  authorized, except D-50, which the memory experiment settles (section 4, item 2). The authorized simplifications
-  are listed in `engine/tests/oracle/REPORT.md`.
+- **Engine:** `6c9da3b`. The per-card oracle-conformance suite found deviations D-01 to D-71. Each is fixed or
+  authorized, except D-50, which the memory experiment settles (section 4, item 2). D-72, in this repo's encoder, is
+  an unauthorized deviation (section 4). Both kinds are listed in `engine/tests/oracle/REPORT.md`.
 - **Scope:** the 4-deck small league (`training_configs/small_league.json`: rakdos_madness, dmir_terror, elves,
   mono_red_rally). Expand to more decks only once an improvement is proven on four (owner, 2026-12-23).
 - **Recipe:** v2 (`training_configs/small_v2.json`). The learning rate falls linearly from 2e-4 to 2e-5 over the run
@@ -80,8 +80,14 @@ What the runs so far have shown about measurement:
      resolutions, counters, zone moves, draws, reveals, looks, attacks, blocks, damage, life, mulligans, shuffles.
      Each event carries only what that player may see: a draw's card only to the drawer, a reveal's to both. The
      reveals that do nothing today become events, which settles D-50 and the other cards that reveal into a hand
-     (Winding Way, Lead the Stampede, typecycling). Who sees what is game behaviour under the mandate: the doubtful
-     kinds go to the owner one at a time. Leak tests: no record names a card its player couldn't have seen.
+     (Winding Way, Lead the Stampede, typecycling). Who sees what is game behaviour under the mandate; the owner
+     settled it on 2026-12-24, after a survey of every hand and library move:
+     - A card is known only as it enters a hand in view; tracking it from there is the agent's job. A card that
+       leaves a hand face down tells the opponent only how many went, and where: after an Island is found and then
+       Brainstormed back, the opponent's record holds the Island found, the Brainstorm cast, and two cards put on
+       top, not which (the paper model).
+     - A search shows the record only the card found, not the library the searcher looks through.
+     - Leak tests: no record names a card its player couldn't have seen.
    - The attention arm: event tokens (kind, actor, cards, targets, zones, amounts, turn and phase stamps), each
      embedded once; the card tokens attend over the record, and a summary of it joins the trunk input. The GRU stays.
      A whole game is about 163 events (p90 258, max 307, in 20 replays), so the record is capped at 512. Cost: about
@@ -128,6 +134,16 @@ What the runs so far have shown about measurement:
    - Cost: 2 to 4 days of work. Estimated 1.5 to 2 times faster, which makes every other item cheaper.
 7. **P6, search headroom pilot.** A value-guided search needs a critic that reads life, which P1 gave it.
    - Cost: 3 to 5 days of work; about 7 hours for 200 games.
+
+**Unauthorized deviations** (owner's definition, 2026-12-24, in CLAUDE.md): known and highly unimpactful, but fixing
+one would make the active agents' training stale. They stay for now; at a point the owner chooses, all are fixed
+together, accepting the cost to prior agents. Recommended: not while an experiment is still being read, since its arms
+and baselines must play the same game. They are listed in `engine/tests/oracle/REPORT.md`.
+
+- **D-72:** the agent never sees the five cards Lead the Stampede shows its caster, only whether the card on offer is
+  a creature. Its test fails by design; the comment at the encoder goes in once the baseline runs finish.
+- **Not one:** Delver of Secrets' reveal choice is made without seeing the top card (`mono_blue_terror`). No active
+  agent plays that deck, so the fix stales nothing: an ordinary bug, fixed once the runs finish.
 
 **Not scheduled.** Nothing measured points at these yet:
 

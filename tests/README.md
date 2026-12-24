@@ -13,8 +13,11 @@ The tier marker (`unit` / `component` / `integration`) is applied automatically 
 and `pytest tests/unit` are the same. There is no nightly tier: long training runs happen overnight, so the suite is
 sized to run on demand.
 
+A test marked `deviation("D-xx")` tests the intended behaviour of a known deviation (`engine/tests/oracle/REPORT.md`)
+and fails by design until the deviation is fixed; the push gate deselects them (`-m "not deviation"`).
+
 ```
-pytest tests/unit                        # the push gate
+pytest tests/unit -m "not deviation"     # the push gate
 pytest tests/component/encoder           # one component
 pytest tests/component                   # every component
 pytest tests/integration

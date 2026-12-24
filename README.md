@@ -1061,7 +1061,7 @@ engine (`tests/component/action_space/`: the row-order pin and the pointer-ident
 
 ```
 pip install -r requirements.txt   # pytest included
-pytest tests/unit                  # ~2 min -- also the pre-push gate
+pytest tests/unit                  # ~2 min; the pre-push gate runs it with -m "not deviation"
 pytest tests/component/encoder     # one component (~3 min)
 pytest tests/component             # every component (~6 min)
 pytest tests/integration           # ~3 min
@@ -1096,7 +1096,7 @@ files may re-export and star-import their submodules. `src/webapp` is its own
 repo and is excluded, as is `engine/` (its own ruff config and hooks).
 
 A pre-commit hook (`.githooks/pre-commit`) runs the same `ruff check` and
-refuses the commit if it fails; `.githooks/pre-push` runs the unit tier and blocks the push on a failure. Git doesn't version hook config, so enable it
+refuses the commit if it fails; `.githooks/pre-push` runs the unit tier, less the deviation tests (they fail by design), and blocks the push on a failure. Git doesn't version hook config, so enable it
 once per clone:
 
 ```
