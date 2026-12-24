@@ -16,7 +16,7 @@ and `tests/component/action_space/PLAN.md`.
 
 ## 1. Where things stand
 
-- **Engine:** `8a433db`. The per-card oracle-conformance suite found deviations D-01 to D-71. Each is fixed or
+- **Engine:** `c33dc0f`. The per-card oracle-conformance suite found deviations D-01 to D-71. Each is fixed or
   authorized, except D-50, which the memory experiment settles (section 4, item 2). D-72, in this repo's encoder, is
   an unauthorized deviation (section 4). Both kinds are listed in `engine/tests/oracle/REPORT.md`.
 - **Scope:** the 4-deck small league (`training_configs/small_league.json`: rakdos_madness, dmir_terror, elves,
