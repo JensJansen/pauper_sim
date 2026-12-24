@@ -66,7 +66,6 @@ What the runs so far have shown about measurement:
 
 | # | Question | Recommendation |
 |---|---|---|
-| D14 | What follows Phase 3a? | The owner put the memory experiment first (section 4, items 2 and 3). Measure exploitability (P4, step 1) on the new baseline, which can run while that branch is built. Skip P3: P1 already made the critic respond to damage. Hold P2. |
 | D4 | A many-core machine, for about 10 times the data rate? | Not available for now (owner, 2026-12-24). It's the only affordable way to resolve effects under about 3 points. |
 
 ## 4. Open work, in order
@@ -109,23 +108,21 @@ What the runs so far have shown about measurement:
      about 250 steps (Ni et al. 2023).
 3. **The opponent's hand as an auxiliary target** (owner, 2026-12-24: the experiment after item 2). A head predicts
    the opponent's hand from the record; the true hand is a training label only, never an input.
-4. **P4, exploitability (D14).** For each deck, a learner starts from the main agent's weights and trains 10k to 20k
-   games against the frozen main agents only. Its score minus 50% is that deck's exploitability.
+4. **P4, exploitability** (D14, owner, 2026-12-24: run it on the new baseline; it runs first, once both baseline runs
+   finish, before the memory arm's runs). For each deck, a learner starts from the main agent's weights and trains 10k
+   to 20k games against the frozen main agents only. Its score against them, minus the frozen agent's own score in the
+   same matchups (50% in the mirror), is that deck's exploitability.
    - Cost: about a day of work, plus 1.7 to 3.4 hours of machine time. `run_best_response.py` already trains against a
      frozen field, but from scratch: it needs a start from the main agent's weights.
-   - Exploiters as league members come afterwards, for 25 to 100% more training compute.
-5. **P2, auxiliary heads.** Small heads predict each side's life change by the agent's next turn, and whether the
-   game ends within two turns. The targets come from later rows of the same episode. Loss weight: 0.1 to 0.5 of the
-   value loss.
-   - Cost: 1 to 2 days of work and 2 to 5% more update time; a 2-by-2 test takes about 15 hours.
-6. **P5, explicit decision context.** Add a one-hot of the pending decision's kind to the scalars, and a token flag for
+   - Exploiters as league members: skipped for now (owner, 2026-12-24).
+5. **P5, explicit decision context.** Add a one-hot of the pending decision's kind to the scalars, and a token flag for
    the object it concerns. The agents currently infer the decision from their previous action: removing it drops
    `dmir_terror` to 4.3% (R12 G5).
    - Cost: about a day of work plus pin sign-off; about 15 hours to test.
-7. **P7, throughput.** Batch inference across interleaved games and build observations incrementally. The agent's
+6. **P7, throughput.** Batch inference across interleaved games and build observations incrementally. The agent's
    decision step takes 95% of game time (R11 F6).
    - Cost: 2 to 4 days of work. Estimated 1.5 to 2 times faster, which makes every other item cheaper.
-8. **P6, search headroom pilot.** Comes after P1 and P2: a value-guided search needs a critic that reads life.
+7. **P6, search headroom pilot.** A value-guided search needs a critic that reads life, which P1 gave it.
    - Cost: 3 to 5 days of work; about 7 hours for 200 games.
 
 **Not scheduled.** Nothing measured points at these yet:
@@ -170,7 +167,8 @@ What the runs so far have shown about measurement:
 | One-turn tactical overrides: take free lethal, chump-block a lethal attack, attack with everything | No change in score: one-turn tactics are not where the agents lose. | R12 G2 |
 | P0, an absolute-quality suite | Built: `src/analysis/eval/quality_probe.py`. | R12 P0 |
 | P1, fine-resolution life columns (Phase 3a) | The critic learned life, at 8.5 to 19 times the control's response, but the policy did not, and strength did not move (S = 50.1% [49.3, 50.9]). Kept as standard (owner, 2026-12-23). | R12 8.1 |
-| P3, a life-difference prior in the critic | Skipped: P1 already made the critic respond to damage. | R12 8.1 |
+| P3, a life-difference prior in the critic | Skipped (owner, 2026-12-24): P1 already made the critic respond to damage. | R12 8.1 |
+| P2, auxiliary heads predicting life swings and the game's end | Skipped (owner, 2026-12-24): like P3 it works on the critic, and Phase 3a showed the critic isn't what keeps play naive. | R12 8.1 |
 | More screens of PPO settings: entropy, clipping, epochs | Not pursued: the optimization is healthy, and the evidence points to representation and signal. | R12 6 |
 | Curricula that start from altered states, such as low life | Excluded: they would change game behavior (rules mandate), and the engine can't start mid-game. | R12 6 |
 | Merging identical mana-payment choices | Excluded by the owner's 2026-11-18 ruling: payment choices stay with the agent. | R12 6 |
