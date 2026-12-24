@@ -68,8 +68,9 @@ def _scalar_features(state, seat_idx, horizon):
     state.mana_pool proxies to state.players[state.active_idx]; read
     unconditionally since _for_player guarantees active_idx == seat_idx for
     the duration of _read. other.mana_pool reads the other seat's own
-    PlayerState directly. My own hand size isn't included -- build_token_set
-    already tokenizes my hand card-by-card."""
+    PlayerState directly. My own hand size is in the exact counts even though
+    build_token_set tokenizes my hand card-by-card: the token encoder cannot
+    count by itself (rl.model.deck's EXACT COUNTS note)."""
     def _read(s):
         me = s.players[seat_idx]
         other = s.players[1 - seat_idx]

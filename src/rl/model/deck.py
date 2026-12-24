@@ -10,10 +10,12 @@ encoder instance per DeckNetwork; sharing an instance across two networks
 would put it in both optimizers and train it twice per round.
 
 Action space, per deck: the union of a small fixed table (non-targeting
-actions -- Play land, Cast X, Pass, mana payment choices, mulligan
-decisions, etc., fixed-shape since a deck's own card pool never changes at
-inference time) and a pointer-scored set (Attack/Assign Blocker/Choose
-target/Choose opponent's, whose count depends on the opponent's decklist).
+actions -- Play land, Cast X, Pass, mana payment choices, the decision
+buttons, etc., fixed-shape since a deck's own card pool never changes at
+inference time; no mulligan rows, the MulliganNet owns every pregame
+decision, and no "Abandon payment") and a pointer-scored set (Attack/Assign
+Blocker/Choose target/Choose opponent's, whose count depends on the
+opponent's decklist).
 Both halves are scored into one combined logit vector before a single
 softmax -- not two independent distributions -- since both kinds of action
 can be simultaneously legal at a decision point, and sampling/log-prob/

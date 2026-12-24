@@ -27,7 +27,8 @@ Equivalence of rollout and update, which depends on the encoder, lives in `tests
 Knobs: `ENCODER_CORPUS_GAMES`, `ENCODER_CORPUS_DECKS`, `ENCODER_CORPUS_NOCACHE`; probes: `ENCODER_PROBE_SEED/EPOCHS/ABLATE`.
 
 **Planted bugs.** `mutations.py` — 50 of them. `python tests/support/mutation_sweep.py encoder` (~40 minutes; `--baseline`
-first confirms the harness). Currently 48/48 caught.
+first confirms the harness). The last full sweep caught 48/48, before the two newest were added; a sweep of all 50 is
+pending (after the training queue, 2026-12-24).
 
 **Known gaps and open items.**
 - The corpus uses randomly initialised networks, so trained-agent state distributions are not exercised.

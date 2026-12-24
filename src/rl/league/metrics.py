@@ -62,7 +62,9 @@ KINDS = {
     "primary_vs_primary_round_robin": {
         "writer": "validation.round_robin_primary",
         "fields": {"deck": "deck", "games": "games vs OTHER decks (mirrors excluded since 2026-11-10; older lines "
-                                           "counted each mirror game as a win)", "wins": "", "win_rate": ""},
+                                           "counted each mirror game as a win)",
+                   "wins": "a game nobody won (timeout or draw) is in games and a win for neither side (before "
+                           "2026-12-24 it counted as deck b's)", "win_rate": ""},
     },
     "primary_vs_training_round_robin": {
         "writer": "validation.round_robin_training",

@@ -80,3 +80,17 @@ def test_deck_win_totals_leave_out_mirrors():
     assert totals == {"a": {"wins": 7, "games": 10}, "b": {"wins": 3, "games": 10}}
     # zero-sum without mirrors: the pooled win rate is exactly 50%
     assert sum(t["wins"] for t in totals.values()) * 2 == sum(t["games"] for t in totals.values())
+
+
+def test_pairing_tallies_count_no_winner_games_for_neither_side():
+    """train.py logs game_over for every game, a horizon timeout or draw with winner None. Such a game (and one
+    with no game_over at all) is no_winner, not a win for deck b; it still counts in games."""
+    logs = [
+        [{"kind": "game_over", "winner": 0}],
+        [{"kind": "game_over", "winner": 1}],
+        [{"kind": "game_over", "winner": None, "drawn": False}],
+        [{"kind": "game_over", "winner": None, "drawn": True}],
+        [],
+    ]
+    tallies = round_robin_primary.pairing_tallies(logs, [("a", "b")] * len(logs))
+    assert tallies == {("a", "b"): {"games": 5, "a_wins": 1, "b_wins": 1, "no_winner": 3}}

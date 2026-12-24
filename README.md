@@ -580,7 +580,8 @@ Seven checks today (the last three are the *history checks*, described after the
 - **`primary_vs_primary_round_robin`** — every training deck plays every
   other, mirrors included, on current live weights. A deck's recorded win
   rate is its record against the *other* decks (mirror games are played and
-  listed under `pairings` but excluded from `deck_totals`/`win_rate`). Its own output file
+  listed under `pairings` but excluded from `deck_totals`/`win_rate`); a game nobody won
+  (horizon timeout or draw) counts in `games` and in neither side's wins. Its own output file
   (`checkpoints/<league>/checks/primary_vs_primary_round_robin_<N>games.json`)
   embeds every one of those games' full event log (a `"games"` key)
   alongside the aggregate win/loss summary, so that exact file opens
@@ -731,7 +732,7 @@ entry per invocation (start and end games/deck, argv).
 - `primary_vs_primary_round_robin` -- validation.round_robin_primary
   - `deck`: deck
   - `games`: games vs OTHER decks (mirrors excluded since 2026-11-10; older lines counted each mirror game as a win)
-  - `wins`
+  - `wins`: a game nobody won (timeout or draw) is in games and a win for neither side (before 2026-12-24 it counted as deck b's)
   - `win_rate`
 - `primary_vs_training_round_robin` -- validation.round_robin_training
   - `deck`: deck
@@ -888,8 +889,10 @@ JSON file (wired only through `--matchup` mode) — the replay viewer's input.
   player, no further stack item resolves — an owner-authorized simplification of the
   real state-based-action timing); if one effect takes both players to 0 it is a
   **draw** (`winner` None, `drawn` True), which downstream is a no-winner game like a
-  horizon timeout: reward -1 for each seat, excluded from PFSP outcomes, counted
-  as a tie (0.5) in win-rate tallies.
+  horizon timeout: reward -1 for each seat, excluded from PFSP outcomes and from
+  `mulligan_audit`'s after-keep win rate, a tie (0.5) in the `evaluation` scores
+  (`Tally.score`: `python -m evaluation`, `strength_history`, `progress_indicator`),
+  and a game won by neither side in the two validation round robins' `wins / games`.
 
 ---
 
@@ -1069,7 +1072,7 @@ pytest tests/component             # every component (~6 min)
 pytest tests/integration           # ~3 min
 pytest tests                       # everything, ~12 min
 python tests/support/mutation_sweep.py encoder   # plant deliberate bugs, report any the suite misses
-python tests/support/mutation_sweep.py agent_pipeline   # same for the training/league/evaluation pipeline (58 planted bugs)
+python tests/support/mutation_sweep.py agent_pipeline   # same for the training/league/evaluation pipeline (64 planted bugs)
 ```
 
 Budgets: a single component under 1 hour, the whole suite under 12. There is no nightly tier. Policies (golden pins

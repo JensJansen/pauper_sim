@@ -3,7 +3,8 @@ primary league plays every other, mirrors included, ctx.games_per_check
 games per pairing, greedy, on current live weights. A deck's win-rate total
 is its record against the OTHER decks (mirrors excluded, see
 deck_win_totals); the mirror games are still played and still listed in
-"pairings".
+"pairings". A game nobody won (horizon timeout or draw) counts in "games" and
+in neither side's wins (see pairing_tallies).
 
 Reuses evaluation.roundrobin.run_round_robin (the same round-robin-with-mirrors
 core run_league.py --eval exposes standalone for a manual --matchup check)
@@ -48,6 +49,26 @@ def deck_win_totals(decks, by_pairing):
     return totals
 
 
+def pairing_tallies(game_logs, game_pairings):
+    """Each pairing's outcomes from its games' game_over events: {(deck_a, deck_b): {"games", "a_wins", "b_wins",
+    "no_winner"}}. Seat 0 = deck a, seat 1 = deck b, fixed for the whole pairing. A game nobody won -- a horizon
+    timeout or a draw, logged with winner None -- or one with no game_over event is no_winner: it still counts in
+    games, as a game won by neither side."""
+    by_pairing = defaultdict(lambda: {"games": 0, "a_wins": 0, "b_wins": 0, "no_winner": 0})
+    for ev, (a, b) in zip(game_logs, game_pairings):
+        outcome = next((e for e in ev if e["kind"] == "game_over"), None)
+        winner = None if outcome is None else outcome["winner"]
+        p = by_pairing[(a, b)]
+        p["games"] += 1
+        if winner is None:
+            p["no_winner"] += 1
+        elif winner == 0:
+            p["a_wins"] += 1
+        else:
+            p["b_wins"] += 1
+    return by_pairing
+
+
 def run(ctx):
     game_logs = []
     t0 = time.time()
@@ -56,18 +77,8 @@ def run(ctx):
                                            n_workers=ctx.n_workers)
     elapsed_ms = (time.time() - t0) * 1000
 
-    by_pairing = defaultdict(lambda: {"games": 0, "a_wins": 0, "b_wins": 0, "no_winner": 0})
+    by_pairing = pairing_tallies(game_logs, game_pairings)
     for ev, (a, b) in zip(game_logs, game_pairings):
-        outcome = next((e for e in ev if e["kind"] == "game_over"), None)
-        p = by_pairing[(a, b)]
-        p["games"] += 1
-        if outcome is None:
-            p["no_winner"] += 1
-        elif outcome["winner"] == 0:  # seat 0 = deck a, seat 1 = deck b, fixed for the whole pairing
-            p["a_wins"] += 1
-        else:
-            p["b_wins"] += 1
-
         # Feed mulligan_audit -- every seat here is a primary-league deck.
         ctx.collected_game_logs.append(ev)
         ctx.collected_deck_league.append({0: ("primary", a), 1: ("primary", b)})
