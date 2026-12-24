@@ -515,6 +515,23 @@ def test_a_tucking_agent_can_see_the_card_it_is_tucking():
     assert tokens[0][1][-SLOTS_AFTER_TARGETING] == 1.0, "the single tuck card is always the decision focus"
 
 
+def test_a_delver_agent_can_see_the_card_it_may_reveal():
+    """begin_may_reveal (Delver of Secrets' upkeep) points at the library's top card, which its controller has just
+    looked at; the "Reveal top card" / "Don't reveal top card" rows name no card, so the "revealed" zone tokenizes it
+    for the decider. The opponent sees nothing unless it is revealed."""
+    decklist = game.parse_decklist_file("../data/mono_blue_terror.txt")
+    vocab = CardVocab([decklist])
+    seat0, seat1 = PlayerState(on_the_play=True), PlayerState(on_the_play=False)
+    state = GameState(on_the_play=True, players=[seat0, seat1])
+    seat0.library = [game.CARD_DEFS["Island"]]
+    game.begin_may_reveal(state, permanent=None, revealed_card=seat0.library[0])
+
+    tokens = build_token_set(state, 0, vocab)
+    assert [t[0] for t in tokens] == [vocab.index("Island")], "the looked-at top card must be observable"
+    assert tokens[0][1][-SLOTS_AFTER_TARGETING] == 1.0, "it is the decision focus"
+    assert build_token_set(state, 1, vocab) == [], "the opponent sees nothing"
+
+
 @pytest.mark.deviation("D-72")
 def test_lead_the_stampede_shows_its_caster_the_cards():
     """D-72, an unauthorized deviation (engine/tests/oracle/REPORT.md): Lead the Stampede's caster looks at the top

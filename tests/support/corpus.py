@@ -170,6 +170,8 @@ def oracle_tokens(state, seat, vocab):
             groups = ((pend["remaining"], {}), (pend["ordered"] or (), {"kept": True}))
         elif pend["kind"] == "tuck_position":
             groups = (((pend["tuck_card"],), {"focus": True}),)
+        elif pend["kind"] == "may_reveal":  # Delver of Secrets' looked-at top card
+            groups = (((pend["revealed_card"],), {"focus": True}),)
         for cards, flags in groups:
             for cd in cards:
                 add(cd.name, "revealed", True, **flags)

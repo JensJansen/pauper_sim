@@ -35,9 +35,10 @@ authorized a simplification for that specific case.
 - **An unauthorized deviation** (owner's definition, 2026-12-24) is a known
   deviation that is highly unimpactful, but whose fix would make the training
   of active agents stale in some way (void their checkpoints, or make their
-  training imprecise). It may stay for the short term; at a point the owner
-  chooses, all known unauthorized deviations are fixed together, accepting the
-  cost of deleting prior agents or making their training imprecise. Only the
+  training imprecise). It may stay for the short term; between experiments, at
+  a point the owner chooses, all known unauthorized deviations are fixed
+  together, accepting the cost of deleting prior agents or making their
+  training imprecise. Only the
   owner puts a deviation in this class; any other deviation that isn't
   authorized is a bug, fixed when found. Each gets a D-id and a row under
   "Unauthorized deviations" in `engine/tests/oracle/REPORT.md`, a test of the

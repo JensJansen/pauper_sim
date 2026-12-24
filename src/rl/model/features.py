@@ -267,10 +267,12 @@ def cached_static_card_features(name, vocab):
 # ---------------------------------------------------------------------------
 
 # "revealed": cards a pending resolution is currently holding -- looked at by
-# the deciding player but sitting in no real zone while the decision runs
+# the deciding player but sitting in no tokenized zone while the decision runs
 # (begin_scry_surveil parks them in pending["remaining"]; begin_tuck_to_library
-# holds the bounced card in pending["tuck_card"]). Tokenized for the deciding
-# seat only (build_token_set's active_idx gate).
+# holds the bounced card in pending["tuck_card"]; Delver of Secrets' top card
+# stays in the library, which is never tokenized, and begin_may_reveal points
+# at it in pending["revealed_card"]). Tokenized for the deciding seat only
+# (build_token_set's active_idx gate).
 ZONES = ("battlefield", "graveyard", "stack", "exile", "hand", "revealed")
 # Counter kinds any card in the pool can put on a permanent. Hand-listed
 # (counters are set by card code, not scannable). _counter_features carries a
@@ -652,10 +654,17 @@ def build_token_set(state, my_seat_idx, vocab, include_rows=True, hand_cost_redu
             groups = ((pending["remaining"], False, False, False), (pending["ordered"] or (), False, True, False))
         elif pending["kind"] == "tuck_position":
             groups = (((pending["tuck_card"],), True, False, False),)
+        elif pending["kind"] == "may_reveal":  # Delver of Secrets: the top card its controller just looked at
+            groups = (((pending["revealed_card"],), True, False, False),)
+        # UNAUTHORIZED DEVIATION (D-72): Lead the Stampede's select_to_hand holds the five cards its caster looks at,
+        # but no group here tokenizes them, so the agent picks Keep/Bottom without seeing them (it can tell only that
+        # Keep is legal, i.e. that the card is a creature) -- recorded 2026-12-24. The fix changes what trained elves
+        # agents see, so it waits until between experiments (engine/tests/oracle/REPORT.md).
         for cards, focus, kept, disposed in groups:
             for card_def in cards:
                 # identity=None: interned library CardDefs, and the actions
-                # here (keep/dispose, Tuck: <position>) aren't pointers.
+                # here (keep/dispose, Tuck: <position>, Reveal top card)
+                # aren't pointers.
                 row = _token_row(card_def.name, "revealed", True, vocab, decision_focus=focus,
                                  revealed_kept=kept, revealed_disposed=disposed) if include_rows else None
                 tokens.append((vocab.index(card_def.name), row, None))

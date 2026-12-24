@@ -258,9 +258,11 @@ What stays specific to this repo:
   Opponent hand/library *size* is public knowledge in real Magic, so it's
   surfaced separately as a scalar; contents stay hidden.
 
-  A `revealed` pseudo-zone carries cards a pending resolution is holding
-  outside every real zone (a scry's revealed cards, a Deem Inferior tuck),
-  tokenized only for the deciding seat.
+  A `revealed` pseudo-zone carries cards a pending decision lets its player
+  see but no tokenized zone shows (a scry's revealed cards, a Deem Inferior
+  tuck, the top card Delver of Secrets looked at), tokenized only for the
+  deciding seat. Lead the Stampede's five cards are not, yet: D-72, an
+  unauthorized deviation.
 
   A GRU carries information across turns instead of a persisted "known"
   zone — the agent observes a card leaving its own tokenized hand one event

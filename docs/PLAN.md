@@ -16,7 +16,7 @@ and `tests/component/action_space/PLAN.md`.
 
 ## 1. Where things stand
 
-- **Engine:** `6c9da3b`. The per-card oracle-conformance suite found deviations D-01 to D-71. Each is fixed or
+- **Engine:** `8a433db`. The per-card oracle-conformance suite found deviations D-01 to D-71. Each is fixed or
   authorized, except D-50, which the memory experiment settles (section 4, item 2). D-72, in this repo's encoder, is
   an unauthorized deviation (section 4). Both kinds are listed in `engine/tests/oracle/REPORT.md`.
 - **Scope:** the 4-deck small league (`training_configs/small_league.json`: rakdos_madness, dmir_terror, elves,
@@ -137,13 +137,14 @@ What the runs so far have shown about measurement:
 
 **Unauthorized deviations** (owner's definition, 2026-12-24, in CLAUDE.md): known and highly unimpactful, but fixing
 one would make the active agents' training stale. They stay for now; at a point the owner chooses, all are fixed
-together, accepting the cost to prior agents. Recommended: not while an experiment is still being read, since its arms
-and baselines must play the same game. They are listed in `engine/tests/oracle/REPORT.md`.
+together, accepting the cost to prior agents: between experiments (owner, 2026-12-24), since an experiment's arms and
+baselines must play the same game. They are listed in `engine/tests/oracle/REPORT.md`.
 
 - **D-72:** the agent never sees the five cards Lead the Stampede shows its caster, only whether the card on offer is
-  a creature. Its test fails by design; the comment at the encoder goes in once the baseline runs finish.
-- **Not one:** Delver of Secrets' reveal choice is made without seeing the top card (`mono_blue_terror`). No active
-  agent plays that deck, so the fix stales nothing: an ordinary bug, fixed once the runs finish.
+  a creature. Its test fails by design, and the encoder carries its comment.
+- **Not one:** Delver of Secrets' reveal choice was made without seeing the top card (`mono_blue_terror`). No active
+  agent plays that deck, so the fix staled nothing: an ordinary bug, fixed 2026-12-24. No four-deck game reaches it,
+  so the baseline runs play exactly as before.
 
 **Not scheduled.** Nothing measured points at these yet:
 
