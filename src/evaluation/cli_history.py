@@ -12,7 +12,7 @@
   python -m evaluation history report --in FILE    re-print a saved sweep's tables.
 
 Common options: --seed N (0), --workers N (6; 1 = in-process), --out FILE (raw counts as JSON), --games-per-snapshot
-(180). Greedy play; paired seeds (evaluation.play.matchup_seed), so cells that share decks share their deals.
+(192). Greedy play; paired seeds (evaluation.play.matchup_seed), so cells that share decks share their deals.
 """
 import argparse
 import json
@@ -20,6 +20,7 @@ import os
 import sys
 from concurrent.futures import ProcessPoolExecutor
 
+from evaluation.history import GAMES_PER_SNAPSHOT
 from repo_paths import SRC_DIR
 
 DEFAULT_AGES = "1000,5000,10000,20000,30000,40000,50000,60000,70000,80000,90000,final"
@@ -108,7 +109,7 @@ def main(argv=None):
     ap.add_argument("--games", type=int)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--workers", type=int, default=6)
-    ap.add_argument("--games-per-snapshot", type=int, default=180)
+    ap.add_argument("--games-per-snapshot", type=int, default=GAMES_PER_SNAPSHOT)
     ap.add_argument("--out")
     ap.add_argument("--in", dest="infile")
     args = ap.parse_args(argv)

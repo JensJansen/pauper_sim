@@ -9,7 +9,7 @@ from evaluation import AgentRef, Matchup, history, play, probe
 from evaluation import cli_history as retro_sweep
 
 
-def _league(tmp_path, n_snapshots=4, decks=("d1", "d2"), games_per_snapshot=180):
+def _league(tmp_path, n_snapshots=4, decks=("d1", "d2"), games_per_snapshot=history.GAMES_PER_SNAPSHOT):
     """Snapshots 0..n-1 per deck: the oldest half evicted to archive/, the rest in the deck dir."""
     for deck in decks:
         for i in range(n_snapshots):
@@ -24,7 +24,8 @@ def test_history_maps_ids_to_games_and_finds_snapshots_in_active_and_archive(tmp
     league = _league(tmp_path)
     assert history.snapshot_ids(league, "d1") == [0, 1, 2, 3]
     assert history.verify(league, "d1") == [0, 1, 2, 3]
-    assert [history.games_at(i) for i in range(4)] == [180, 360, 540, 720]
+    assert history.GAMES_PER_SNAPSHOT == 192  # every league in training_configs/ snapshots every 192 games
+    assert [history.games_at(i) for i in range(4)] == [192, 384, 576, 768]
     assert history.snapshot_path(league, "d1", 0).endswith("archive\\snapshot_0.pt") or \
         history.snapshot_path(league, "d1", 0).endswith("archive/snapshot_0.pt")
     assert "archive" not in history.snapshot_path(league, "d1", 3)
@@ -44,8 +45,8 @@ def test_history_verify_rejects_a_directory_the_mapping_does_not_describe(tmp_pa
 
 def test_history_at_ages_takes_the_nearest_snapshot_and_dedupes(tmp_path):
     league = _league(tmp_path)
-    assert history.at_ages(league, "d1", [100, 400, 1000, "final"]) == [("100", 0, 180), ("400", 1, 360),
-                                                                      ("1000", 3, 720)]  # 1000 and final are one snapshot
+    assert history.at_ages(league, "d1", [100, 400, 1000, "final"]) == [("100", 0, 192), ("400", 1, 384),
+                                                                      ("1000", 3, 768)]  # 1000 and final are one snapshot
     assert history.at_ages(league, "d1", [500])[0][1] == 2
 
 
@@ -66,7 +67,7 @@ def test_play_chunk_loads_the_snapshot_each_side_names(monkeypatch):
 
 
 def test_retro_sweep_designs_cover_every_age_pair_and_every_deck_pair(tmp_path):
-    league = _league(tmp_path, n_snapshots=5)
+    league = _league(tmp_path, n_snapshots=5, games_per_snapshot=180)
     ages = [180, 540, 900, "final"]  # 900 and final are the same snapshot (id 4): three distinct ages
     matrix = retro_sweep.build_matrix(league, ["d1", "d2"], ages, 180, AgentRef, Matchup, history)
     assert len(matrix) == 2 * 3  # 2 decks x C(3, 2) age pairs

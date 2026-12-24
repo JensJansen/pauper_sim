@@ -18,6 +18,7 @@ import os
 import sys
 from concurrent.futures import ProcessPoolExecutor
 
+from evaluation.history import GAMES_PER_SNAPSHOT
 from repo_paths import SRC_DIR
 
 DEFAULT_AGES = "1000,2000,3000,5000,7500,10000,15000,20000,25000,30000,40000,50000,60000,70000,80000,90000,final"
@@ -120,7 +121,7 @@ def report(result):
     table("POLICY ENTROPY (nats, mean over probe decisions)", "entropy", lambda v: f"{v:.2f}")
     adj = [a["js"] for d in decks for a in d["adjacent"]]
     adj1 = [a["top1"] for d in decks for a in d["adjacent"]]
-    print(f"\nSCALE: JS between snapshots ONE interval (180 games) apart, mean over decks and ages "
+    print(f"\nSCALE: JS between snapshots ONE snapshot interval apart, mean over decks and ages "
           f"{', '.join(map(str, ADJACENT_AT))}: {np.mean(adj):.4f}  (top-1 agreement {np.mean(adj1):.2f})")
     print(f"SCALE: JS between a randomly initialised net and the final policy, mean over decks: "
           f"{np.mean([d['random_vs_final']['js'] for d in decks]):.3f}  (top-1 agreement "
@@ -138,7 +139,7 @@ def main(argv=None):
     ap.add_argument("--ref-ages", default="10000,40000,final")
     ap.add_argument("--ages", default=DEFAULT_AGES)
     ap.add_argument("--workers", type=int, default=6)
-    ap.add_argument("--games-per-snapshot", type=int, default=180)
+    ap.add_argument("--games-per-snapshot", type=int, default=GAMES_PER_SNAPSHOT)
     ap.add_argument("--out")
     ap.add_argument("--in", dest="infile")
     args = ap.parse_args(argv)

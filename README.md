@@ -805,9 +805,9 @@ designs the CLI does not cover, e.g. a hand-built reference field.
 
 **Training history.** Every snapshot a deck ever took is kept (the active window
 plus `archive/`), one per `snapshot_every * games_per_iteration` games per deck
-(180 for main-league), so a finished run can be evaluated at any earlier age
+(192 for every league in `training_configs/`), so a finished run can be evaluated at any earlier age
 with no extra storage: an `AgentRef` takes an optional `snapshot` id, and
-`evaluation.history` maps ids to games trained (`(id + 1) * 180`, checked
+`evaluation.history` maps ids to games trained (`(id + 1) * 192`, checked
 against `progress.json`). Two sweeps build on it:
 
 ```

@@ -2,13 +2,13 @@
 
 A deck's snapshots (`snapshot_<id>.pt`, the active window in <deck>/ plus everything evicted to <deck>/archive/) are
 the whole frozen agent -- deck net plus its era-matched mulligan net -- taken every `games_per_snapshot` games per
-deck (snapshot_every iterations x games_per_iteration; 3 x 60 = 180 for main-league, constant across all of its
-sessions). Snapshot k was therefore taken at (k + 1) * games_per_snapshot games/deck, which lets a run be evaluated
+deck (snapshot_every iterations x games_per_iteration: 8 x 24 or 2 x 96 = 192 for every league in training_configs/,
+constant across a league's sessions). Snapshot k was therefore taken at (k + 1) * games_per_snapshot games/deck, which lets a run be evaluated
 retroactively at any age with no extra storage."""
 import json
 import os
 
-GAMES_PER_SNAPSHOT = 180
+GAMES_PER_SNAPSHOT = 192
 
 
 def _ids(directory):
