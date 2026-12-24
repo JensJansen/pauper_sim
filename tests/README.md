@@ -14,10 +14,10 @@ and `pytest tests/unit` are the same. There is no nightly tier: long training ru
 sized to run on demand.
 
 A test marked `deviation("D-xx")` tests the intended behaviour of a known deviation (`engine/tests/oracle/REPORT.md`)
-and fails by design until the deviation is fixed; the push gate deselects them (`-m "not deviation"`).
+and fails by design until the deviation is fixed; `-m "not deviation"` leaves them out.
 
 ```
-pytest tests/unit -m "not deviation"     # the push gate
+pytest tests/unit -m "not deviation"     # the unit tier, less the tests that fail by design
 pytest tests/component/encoder           # one component
 pytest tests/component                   # every component
 pytest tests/integration
@@ -27,8 +27,8 @@ python tests/support/mutation_sweep.py encoder        # planted bugs for one com
 
 ## Budgets and policies (agreed with the repo owner)
 - **Any single component: under 1 hour. The whole suite: under 12 hours.**
-- **Push gate:** `.githooks/pre-push` runs `tests/unit`; a failure blocks the push. (Lint still gates commits.) Enable once
-  per clone with `git config core.hooksPath .githooks`.
+- **No push gate** (owner, 2026-12-24): tests are run by hand, when a change calls for them. Lint still gates commits
+  (`.githooks/pre-commit`); enable it once per clone with `git config core.hooksPath .githooks`.
 - **Running while training is fine, when asked for.** Don't start the suites on your own while a training job is using
   the CPU; they slow each other down.
 - **Golden pins need the owner's sign-off.** A pin (`golden.json`, `action_table_snapshot.json`, …) failing means either
@@ -49,7 +49,6 @@ engine submodule). Import with `from support import …`.
 **The engine has its own suite.** Everything about the rules engine itself (cards, turn loop, mana, the legal-action
 mask against an independent oracle, the action-space searches) is tested in `engine/tests/` with engine-native agents and
 fabricated coverage decks; it never imports `rl`. Run it from `engine/` (`pytest tests/unit`, `pytest tests/component`).
-This repo's `main` pre-push gate covers this repo only.
 
 ## What a component test suite looks like
 Built to catch regressions in *methodology*, not just code. The encoder suite is the worked example; reuse its layers:

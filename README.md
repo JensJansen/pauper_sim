@@ -1063,7 +1063,7 @@ engine (`tests/component/action_space/`: the row-order pin and the pointer-ident
 
 ```
 pip install -r requirements.txt   # pytest included
-pytest tests/unit                  # ~2 min; the pre-push gate runs it with -m "not deviation"
+pytest tests/unit                  # ~2 min; -m "not deviation" leaves out the tests that fail by design
 pytest tests/component/encoder     # one component (~3 min)
 pytest tests/component             # every component (~6 min)
 pytest tests/integration           # ~3 min
@@ -1072,11 +1072,11 @@ python tests/support/mutation_sweep.py encoder   # plant deliberate bugs, report
 python tests/support/mutation_sweep.py agent_pipeline   # same for the training/league/evaluation pipeline (58 planted bugs)
 ```
 
-Budgets: a single component under 1 hour, the whole suite under 12. There is no nightly tier. Policies (push gate, golden
-pins needing owner sign-off, jointly maintained planted-bug lists) and how to build a component suite are in
+Budgets: a single component under 1 hour, the whole suite under 12. There is no nightly tier. Policies (golden pins
+needing owner sign-off, jointly maintained planted-bug lists) and how to build a component suite are in
 [`tests/README.md`](tests/README.md); each component documents its own contract and gaps (e.g.
-[`tests/component/encoder/README.md`](tests/component/encoder/README.md)). The unit tier gates `git push` through
-`.githooks/pre-push`; the linter gates commits (below).
+[`tests/component/encoder/README.md`](tests/component/encoder/README.md)). Tests are run by hand, not on push
+(owner, 2026-12-24); the linter gates commits (below).
 
 ### Lint
 
@@ -1098,7 +1098,7 @@ files may re-export and star-import their submodules. `src/webapp` is its own
 repo and is excluded, as is `engine/` (its own ruff config and hooks).
 
 A pre-commit hook (`.githooks/pre-commit`) runs the same `ruff check` and
-refuses the commit if it fails; `.githooks/pre-push` runs the unit tier, less the deviation tests (they fail by design), and blocks the push on a failure. Git doesn't version hook config, so enable it
+refuses the commit if it fails. There is no push hook. Git doesn't version hook config, so enable it
 once per clone:
 
 ```

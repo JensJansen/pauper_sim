@@ -13,7 +13,7 @@ markers = [
     "unit: one card / function / rule with fabricated inputs -- tests/unit (applied automatically from the folder)",
     "component: a subsystem against its contract over real games -- tests/component (applied automatically)",
     "integration: components wired together, the pipeline scripts -- tests/integration (applied automatically)",
-    "deviation(id): tests the intended behaviour of a known deviation (an id in engine/tests/oracle/REPORT.md); fails by design until it is fixed, so the push gate deselects it",
+    "deviation(id): tests the intended behaviour of a known deviation (an id in engine/tests/oracle/REPORT.md); fails by design until it is fixed; -m 'not deviation' leaves it out",
 ]
 
 [tool.ruff]
