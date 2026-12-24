@@ -67,8 +67,7 @@ What the runs so far have shown about measurement:
 | # | Question | Recommendation |
 |---|---|---|
 | D14 | What follows Phase 3a? | The owner put the memory experiment first (section 4, items 2 and 3). Measure exploitability (P4, step 1) on the new baseline, which can run while that branch is built. Skip P3: P1 already made the critic respond to damage. Hold P2. |
-| D10 | Wider networks under v2 (P8)? | Re-run the two 5k-game health gates with the v2 settings, about 1.2 hours each. A pass leads to a wide v2 run to 20k, read against v2 at matched age. It was deferred until P1 had read, and P1 has now read. |
-| D4 | A many-core machine, for about 10 times the data rate? | Open. It's the only affordable way to resolve effects under about 3 points. |
+| D4 | A many-core machine, for about 10 times the data rate? | Not available for now (owner, 2026-12-24). It's the only affordable way to resolve effects under about 3 points. |
 
 ## 4. Open work, in order
 
@@ -92,8 +91,19 @@ What the runs so far have shown about measurement:
      top of a library, the stack's order (owner). The baseline can't see stack order, but only 0.5% of real decisions
      face two or more stack items.
    - Test: the 5k-game health gate (section 2), then two runs per arm to 49,920 games per deck, read against the
-     two baseline runs at matched ages, with the decision rule registered first. Memory probes on both arms decode revealed hand
+     two baseline runs at matched ages, by the rule below. Memory probes on both arms decode revealed hand
      cards, the top card after Brainstorm, and the opponent's casts from the network's state.
+   - **Rule, registered 2026-12-24 before any result** (owner: a gain above the noise, about 5 points, is a pass):
+     - S is the pooled mirror score of the memory arm against the baselines at 50k: `compare_arms.py` over the four
+       arm-by-baseline pairings, snapshot ids 257 to 259, 300 games each (3,600 games per pairing, 14,400 pooled).
+     - N is the baselines' own gap from 50% when `small_v2` plays `small_v2_b` the same way.
+     - **Pass:** S at least 55% (50% plus N, if N is over 5 points), all four pairings above 50%, and at least 3 of 4
+       decks above 50%.
+     - A pass is credited to the record only if the memory probes decode what only the record holds better from the
+       arm's networks than from the baselines'. Otherwise the gain may come from the added parameters, and the owner
+       decides.
+     - Anything else is a fail. Item 3 builds on the record either way.
+     - Reported, not ruled on: the same reading at 20k (ids 102 to 104), and the quality probes.
    - On branch `memory-record` in both repos, in worktrees, so the main checkout stays on `main` while the baseline
      trains. A GRU reading the record is the fallback, only if attention trains badly: recurrent recall fades past
      about 250 steps (Ni et al. 2023).
@@ -115,8 +125,7 @@ What the runs so far have shown about measurement:
 7. **P7, throughput.** Batch inference across interleaved games and build observations incrementally. The agent's
    decision step takes 95% of game time (R11 F6).
    - Cost: 2 to 4 days of work. Estimated 1.5 to 2 times faster, which makes every other item cheaper.
-8. **P8, wider networks:** see D10.
-9. **P6, search headroom pilot.** Comes after P1 and P2: a value-guided search needs a critic that reads life.
+8. **P6, search headroom pilot.** Comes after P1 and P2: a value-guided search needs a critic that reads life.
    - Cost: 3 to 5 days of work; about 7 hours for 200 games.
 
 **Not scheduled.** Nothing measured points at these yet:
@@ -127,8 +136,8 @@ What the runs so far have shown about measurement:
 - **Critic variants:** a Q-critic with an expected-SARSA trace (R11 O10), and alternative value losses (O11).
 - **Unit plasticity.** Inactive encoder units grow with age, from 2% at 5k games to 36% at 100k (R11 F3). A reset
   didn't help (O2).
-- **A fixed mulligan rule in early training**, to cut outcome noise (TP 2.2, step 3). Needs the owner's answer first:
-  is a fixed rule acceptable as a training policy?
+- **A fixed mulligan rule in early training**, to cut outcome noise (TP 2.2, step 3). Owner, 2026-12-24: to be
+  tested, later on.
 - **Stopping detectors:** a continue-versus-stop gate, and a stagnation rule (the rule was deferred by the owner).
 - **Owner's wishlist, not yet designed:** sideboarding managed by the agent; a protocol for dropping a new deck into a
   trained league; a harness for playing against the agents.
@@ -152,7 +161,7 @@ What the runs so far have shown about measurement:
 | Padded steps before the ratio's exponential | Fixed 2026-11-18. | R11 O12 |
 | A config's `encoder` key under `run_league.py` | Ignored until 2026-11-18: a wide-encoder config run through `run_league.py` trained the default encoder under its wide trunk. Both entry points read it now. | `git show 1002d60:README.md` |
 | `vs_history`, a two-anchor "current against old self" check | Retired 2026-11-10 for `strength_history`'s ladder of ages. `report_metrics.py` still reads its old metrics lines. | `git show 1002d60:README.md` |
-| A network five times wider, on the baseline settings (arm A) | Unstable from the start, and lost at every age (27.9% at 50k). Lower learning rates fixed the update size, but not the inactive units or the critic. Capacity itself is still untested (D10). | R11 F1, F10 |
+| A network five times wider, on the baseline settings (arm A) | Unstable from the start, and lost at every age (27.9% at 50k). Lower learning rates fixed the update size, but not the inactive units or the critic. Capacity itself was never tested; the owner closed D10 (P8) on 2026-12-24: wider networks showed no gain. | R11 F1, F10 |
 | Averaging the weights of the last 8 or 24 snapshots | No gain (48.9% and 50.2%). | R11 F4 |
 | Resetting inactive units | No gain (48.1% against the control). | R11 O2 |
 | Learned mulligan against a fixed rule | No difference at convergence (50.5% [47.7, 53.3]). | R11 O3 |
