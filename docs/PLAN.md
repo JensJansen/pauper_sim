@@ -16,9 +16,9 @@ and `tests/component/action_space/PLAN.md`.
 
 ## 1. Where things stand
 
-- **Engine:** `10c0f90`. The per-card oracle-conformance suite found deviations D-01 to D-62. Each is fixed or
-  authorized, except D-50, which the owner holds (section 3). The authorized simplifications are listed in
-  `engine/tests/oracle/REPORT.md`.
+- **Engine:** `8fc3a02`. The per-card oracle-conformance suite found deviations D-01 to D-62. Each is fixed or
+  authorized, except D-50, which the memory experiment settles (section 4, item 2). The authorized simplifications
+  are listed in `engine/tests/oracle/REPORT.md`.
 - **Scope:** the 4-deck small league (`training_configs/small_league.json`: rakdos_madness, dmir_terror, elves,
   mono_red_rally). Expand to more decks only once an improvement is proven on four (owner, 2026-12-23).
 - **Recipe:** v2 (`training_configs/small_v2.json`). The learning rate falls linearly from 2e-4 to 2e-5 over the run
@@ -27,14 +27,14 @@ and `tests/component/action_space/PLAN.md`.
 - **Probe suite:** none at the moment. The 2026-12-23 suite stopped loading when every table gained a
   `Choose: Undercity` row (D-59), and was deleted with the agents it was recorded from. Until it is recorded again,
   `policy_movement` skips.
-- **Training is stopped** (owner, 2026-12-23), at about 1,200 games per deck of the `small_v2` baseline. What it
-  waited on is done: the engine fixes from D-47 on, and this cleanup. They changed the card feature widths (to 295, 56
-  and 351), and the deck networks now also read who holds the initiative and where each dungeon marker is (20 more
-  scalars, owner, 2026-12-24). So that run's checkpoints are void; they are archived. The owner holds the restart
-  for a discussion of memory first (2026-12-24). Then: retrain `small_probe_seed`, re-record the probe suite, and
-  train `small_v2` from scratch to 100,032 games per deck (1,042
-  iterations of 96; the config's `total_games` is 100,000), about 20 to 22 hours. After that come the quality probes
-  at snapshot ids 26, 52, 104, 208, 312 and 416 and on the live net, and policy movement.
+- **Training restarted** on 2026-12-24. It was stopped on 2026-12-23, at about 1,200 games per deck of `small_v2`,
+  for the engine fixes from D-47 on and the cleanup. Those changed the card feature widths (to 295, 56 and 351), and
+  the deck networks now also read who holds the initiative and where each dungeon marker is (20 more scalars, owner,
+  2026-12-24), so that run's checkpoints were void and are deleted. The restart: retrain `small_probe_seed`, record
+  the probe suite again, then train `small_v2` from scratch to 49,920 games per deck (520 iterations of 96, the
+  config's `total_games`), about 10 to 11 hours. The owner capped it at 50k (2026-12-24). The v2 recipe still gains
+  past 50k (the 100k run beat two 50k runs 57.5%, R11 F13), so every later arm is read against it at a matched age.
+  After that come the quality probes at snapshot ids 26, 52, 104, 208 and 259 and on the live net, and policy movement.
 
 ## 2. How to read an experiment
 
@@ -62,34 +62,57 @@ What the runs so far have shown about measurement:
 
 | # | Question | Recommendation |
 |---|---|---|
-| D14 | What follows Phase 3a? | Measure exploitability (P4, step 1) on the new baseline. Skip P3: P1 already made the critic respond to damage. Hold P2. |
+| D14 | What follows Phase 3a? | The owner put the memory experiment first (section 4, items 2 and 3). Measure exploitability (P4, step 1) on the new baseline, which can run while that branch is built. Skip P3: P1 already made the critic respond to damage. Hold P2. |
 | D10 | Wider networks under v2 (P8)? | Re-run the two 5k-game health gates with the v2 settings, about 1.2 hours each. A pass leads to a wide v2 run to 20k, read against v2 at matched age. It was deferred until P1 had read, and P1 has now read. |
 | D4 | A many-core machine, for about 10 times the data rate? | Open. It's the only affordable way to resolve effects under about 3 points. |
-| Engine D-50 | Land Grant's reveals show the opponent nothing. What should the opponent still believe once a revealed card leaves the hand face down, and do known library positions count? | Tabled by the owner on 2026-12-24 for a longer, concrete discussion. Not to be built before it. |
 
 ## 4. Open work, in order
 
-1. **Freeze the baseline** once `small_v2` finishes. Save a `reference_agents/small_v2_<date>/` set: snapshots near
-   20k and 50k games per deck and the final one, with a MANIFEST.json of ages and sha256 hashes. It's the fixed
-   yardstick later arms are read against. Compare its quality probes with the old engine's 100k v2 agents (R12 3.8).
-2. **P4, exploitability (D14).** For each deck, a learner starts from the main agent's weights and trains 10k to 20k
+1. **Freeze the baseline** once `small_v2` finishes. Save a `reference_agents/small_v2_<date>/` set: a snapshot near
+   20k games per deck and the final one, with a MANIFEST.json of ages and sha256 hashes. It's the fixed yardstick later
+   arms are read against. Compare its quality probes with the old engine's v2 agents at the ages both have (R12 3.8:
+   5k to 40k).
+2. **Memory: a public record of the whole game** (owner, 2026-12-24). Today the agent remembers only what its GRU
+   keeps: 128 numbers, stepped at its own real decisions, so not at all on more than half of the opponent's turns.
+   - The engine keeps a public record per player: casts and activations with targets, modes and X, triggers,
+     resolutions, counters, zone moves, draws, reveals, looks, attacks, blocks, damage, life, mulligans, shuffles.
+     Each event carries only what that player may see: a draw's card only to the drawer, a reveal's to both. The
+     reveals that do nothing today become events, which settles D-50 and the other cards that reveal into a hand
+     (Winding Way, Lead the Stampede, typecycling). Who sees what is game behaviour under the mandate: the doubtful
+     kinds go to the owner one at a time. Leak tests: no record names a card its player couldn't have seen.
+   - The attention arm: event tokens (kind, actor, cards, targets, zones, amounts, turn and phase stamps), each
+     embedded once; the card tokens attend over the record, and a summary of it joins the trunk input. The GRU stays.
+     A whole game is about 163 events (p90 258, max 307, in 20 replays), so the record is capped at 512. Cost: about
+     10% more per real decision (0.30 ms at 300 events, against 4.6 ms).
+   - No ready-made inputs for what the record lets the agent work out: which revealed cards are still in a hand, the
+     top of a library, the stack's order (owner). The baseline can't see stack order, but only 0.5% of real decisions
+     face two or more stack items.
+   - Test: the 5k-game health gate (section 2), then two runs per arm to 49,920 games per deck, read against the
+     baseline at matched ages, with the decision rule registered first. Memory probes on both arms decode revealed hand
+     cards, the top card after Brainstorm, and the opponent's casts from the network's state.
+   - On branch `memory-record` in both repos, in worktrees, so the main checkout stays on `main` while the baseline
+     trains. A GRU reading the record is the fallback, only if attention trains badly: recurrent recall fades past
+     about 250 steps (Ni et al. 2023).
+3. **The opponent's hand as an auxiliary target** (owner, 2026-12-24: the experiment after item 2). A head predicts
+   the opponent's hand from the record; the true hand is a training label only, never an input.
+4. **P4, exploitability (D14).** For each deck, a learner starts from the main agent's weights and trains 10k to 20k
    games against the frozen main agents only. Its score minus 50% is that deck's exploitability.
    - Cost: about a day of work, plus 1.7 to 3.4 hours of machine time. `run_best_response.py` already trains against a
      frozen field, but from scratch: it needs a start from the main agent's weights.
    - Exploiters as league members come afterwards, for 25 to 100% more training compute.
-3. **P2, auxiliary heads.** Small heads predict each side's life change by the agent's next turn, and whether the
+5. **P2, auxiliary heads.** Small heads predict each side's life change by the agent's next turn, and whether the
    game ends within two turns. The targets come from later rows of the same episode. Loss weight: 0.1 to 0.5 of the
    value loss.
    - Cost: 1 to 2 days of work and 2 to 5% more update time; a 2-by-2 test takes about 15 hours.
-4. **P5, explicit decision context.** Add a one-hot of the pending decision's kind to the scalars, and a token flag for
+6. **P5, explicit decision context.** Add a one-hot of the pending decision's kind to the scalars, and a token flag for
    the object it concerns. The agents currently infer the decision from their previous action: removing it drops
    `dmir_terror` to 4.3% (R12 G5).
    - Cost: about a day of work plus pin sign-off; about 15 hours to test.
-5. **P7, throughput.** Batch inference across interleaved games and build observations incrementally. The agent's
+7. **P7, throughput.** Batch inference across interleaved games and build observations incrementally. The agent's
    decision step takes 95% of game time (R11 F6).
    - Cost: 2 to 4 days of work. Estimated 1.5 to 2 times faster, which makes every other item cheaper.
-6. **P8, wider networks:** see D10.
-7. **P6, search headroom pilot.** Comes after P1 and P2: a value-guided search needs a critic that reads life.
+8. **P8, wider networks:** see D10.
+9. **P6, search headroom pilot.** Comes after P1 and P2: a value-guided search needs a critic that reads life.
    - Cost: 3 to 5 days of work; about 7 hours for 200 games.
 
 **Not scheduled.** Nothing measured points at these yet:
@@ -139,5 +162,5 @@ What the runs so far have shown about measurement:
 | Curricula that start from altered states, such as low life | Excluded: they would change game behavior (rules mandate), and the engine can't start mid-game. | R12 6 |
 | Merging identical mana-payment choices | Excluded by the owner's 2026-11-18 ruling: payment choices stay with the agent. | R12 6 |
 | Sac-cost fizzle crash (engine) | Fixed 2026-11-13. The sacrifice is chosen after the mana is paid, and tapping Lotus Petal or a Treasure that was the spell's only fodder left nothing to sacrifice. Such a tap, or a cast payable only that way, is now refused. The forensic dump added to find it was removed on 2026-12-23. | engine `docs/SAC_FIZZLE_HYPOTHESES.md` |
-| Oracle conformance (engine) | 141 cards checked against Scryfall's oracle text; deviations D-01 to D-62 fixed or authorized, except D-50 (section 3). The authorized ones stay recorded in `engine/tests/oracle/REPORT.md`. | engine `tests/oracle/` |
+| Oracle conformance (engine) | 141 cards checked against Scryfall's oracle text; deviations D-01 to D-62 fixed or authorized, except D-50 (section 4, item 2). The authorized ones stay recorded in `engine/tests/oracle/REPORT.md`. | engine `tests/oracle/` |
 | The 2026-08 code cull, the agent-pipeline test plan, the engine split | Done. The test plan's owner decisions are in `tests/component/agent_pipeline/README.md`. | CL |
