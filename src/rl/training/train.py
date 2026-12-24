@@ -355,7 +355,7 @@ def collect_rollout(pairing, n_games, horizon, rng, device="cpu", record=True, g
             # above), read by collect_rollout_league's on_game_end so a
             # stratified game's outcome can be excluded from PFSP's
             # opponent-difficulty signal without widening on_game_end's own
-            # call signature (analysis.mulligan_retrain.train_mulligan.py's
+            # call signature (analysis/mulligan_retrain/train_mulligan.py's
             # two other on_game_end implementers must keep working as-is).
             state.mulligan_stratified = stratify is not None
             # The engine's own win-check sets state.winner/state.turn_won/state.is_draw

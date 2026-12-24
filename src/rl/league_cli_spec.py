@@ -58,10 +58,11 @@ def build_arg_parser(description=None):
                               "eval games show the policy's actual best play; pass this for the old exploratory-"
                               "sampled behavior).")
     parser.add_argument("--seed", type=int, default=None,
-                         help="Seed the rng (reproducible eval logs; also reproducible training sampling).")
+                         help="Seed the rng. Greedy eval logs (the default) are reproducible; training is reproducible "
+                              "only in-process (--n-workers 1): rollout workers seed the game rng but not torch's "
+                              "sampler.")
     parser.add_argument("--log", type=str, default=None, metavar="PATH",
-                         help="Write the game engine's own event log for every game this session to PATH as JSON "
-                              "(sequential collection only).")
+                         help="Write the game engine's own event log for every game this session to PATH as JSON.")
     parser.add_argument("--checkpoint-opponent-rate", type=float, default=None,
                          help="Probability that a sampled opponent is a frozen historical snapshot rather than that "
                               "deck's current live net, independent of how many snapshots exist (rl.league.league.LeaguePool."

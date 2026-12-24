@@ -28,16 +28,14 @@ from repo_paths import CHECKPOINTS_DIR
 from webapp_publish.mirror import mirror_progress
 
 LEAGUE_DIR = CHECKPOINTS_DIR / "league"
-D_MODEL = 64  # SetTransformer width; must match rl.model.arch.SetTransformer's own d_model default
 # Turn limit for a single game, for training AND every eval alike -- a
 # training/eval mismatch here is silent, since games would simply end at a
 # different point and every win rate would measure something else.
 HORIZON = 120
 
 
-# DeckNetwork trunk widths, per deck (each deck's SetTransformer encoder adds
-# a further 117,056 params on top of this, and trains with it). Per-league
-# configurable. Changing it invalidates existing live.pt/snapshot shapes, so
+# DeckNetwork trunk widths, per deck (each deck's own SetTransformer encoder
+# comes on top of this, and trains with it). Per-league configurable. Changing it invalidates existing live.pt/snapshot shapes, so
 # it only applies to a fresh league -- _run_session reads the width back off
 # an existing live.pt when resuming, and uses this only for a deck that has
 # none yet.
@@ -273,9 +271,8 @@ def _build_deck_stack(deck_names, vocab, fixed_tables, league_dir, hp, trunk_hid
 
 
 def _make_cpu_mirrors(live_nets, mulligan_nets, device):
-    """CPU mirrors for every path that plays rather than trains (the
-    sequential collect fallback, --matchup pairings, and the end-of-session
-    eval checks all run through collect_rollout(device="cpu")). A
+    """CPU mirrors for the paths that play in this process (the sequential
+    collect path and --matchup pairings, both device="cpu"). A
     GPU-resident net would be a device mismatch there, so on a GPU league
     these mirrors are refreshed from the training weights on demand
     (_sync_cpu_mirrors). When device == "cpu" they're the same objects, not
@@ -518,8 +515,8 @@ def _run_session(n_iterations, games_per_iteration, snapshot_every, executor, n_
     # encoder: the encoder shape for a fresh deck only -- a resumed deck keeps
     # the shape inferred from its own live.pt (_build_deck_stack).
     #
-    # league_dir + seed let a benchmark harness drive this exact loop over a
-    # throwaway dir, reproducibly. Defaults preserve the real run.
+    # league_dir + seed let a caller (tests, analysis/eval/run_best_response.py)
+    # drive this exact loop over its own dir, reproducibly. Defaults preserve the real run.
     #
     # train_deck / train_mulligan gate which layer updates; train_decks (a
     # subset, default the whole roster) gates which decks train -- the rest
@@ -532,7 +529,7 @@ def _run_session(n_iterations, games_per_iteration, snapshot_every, executor, n_
     # built below.
     league_dir = league_dir or LEAGUE_DIR
     if seed is not None:
-        torch.manual_seed(seed)  # identical fresh stack + in-process sampling across benchmark configs
+        torch.manual_seed(seed)  # identical fresh stack + in-process sampling for a given seed
         random.seed(seed)  # collect_rollout_league_parallel draws its worker seeds from the global random module
     decklists, vocab, deck_ctxs, fixed_tables = build_pool()
     deck_names = list(decklists)
@@ -583,7 +580,7 @@ def _run_session(n_iterations, games_per_iteration, snapshot_every, executor, n_
         print(f"resumed league (session {session}); snapshots on disk: "
               f"{ {name: len(pool.snapshots[name]) for name in deck_names} }")
 
-    rng = random.Random(seed)  # seed=None -> nondeterministic, identical to the prior random.Random()
+    rng = random.Random(seed)  # seed=None -> nondeterministic
     reward_fn = deploy_reward_v6
     reward_fn_name = "deploy_reward_v6"
     horizon = HORIZON

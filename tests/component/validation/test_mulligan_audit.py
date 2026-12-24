@@ -23,7 +23,7 @@ SPELL = "Llanowar Elves"
 def _game(seat, hand_lands, chosen, p_keep, winner):
     """One synthetic game: `seat` draws hand_lands lands plus one spell,
     makes a single mulligan_keep decision, then ends. Same shape
-    tests/test_mulligan_common.py's own _game helper builds -- audit_land_counts
+    tests/unit/scripts/test_mulligan_common.py's own _game helper builds -- audit_land_counts
     only parses these events, it doesn't need them to match the attributed
     deck's real decklist."""
     cards = [LAND] * hand_lands + [SPELL]

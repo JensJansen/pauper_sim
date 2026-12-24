@@ -37,7 +37,7 @@ def _never_sync_the_real_replay_repo(monkeypatch, request):
     """webapp_sync.sync_async commits and PUSHES src/webapp's data to a public
     repo. The pipeline calls it after every validation tick, and src/webapp is a
     real checked-out submodule on this machine, so no test may reach it: stub it
-    for the whole suite. tests/test_webapp_sync.py drives webapp_sync.sync()
+    for the whole suite. tests/integration/scripts/test_webapp_sync.py drives webapp_sync.sync()
     directly against throwaway git repos instead."""
     if request.module.__name__.endswith("test_webapp_sync"):
         return  # its own tests need the real sync_async (with sync() replaced or aimed at throwaway repos)

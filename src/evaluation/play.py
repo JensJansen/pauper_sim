@@ -35,7 +35,7 @@ def matchup_seed(seed, deck_a, deck_b, chunk):
     """The RNG seed of one chunk of games. Depends only on the master seed, the two DECK names and the chunk index --
     not on which directories the agents come from, nor on the worker count. Two variants of the same deck therefore
     face the same shuffles and coin flips against the same opponent (common random numbers: a paired comparison, so
-    the variants differ by their policies, not by luck of the deal), and results never depend on scheduling."""
+    the variants differ by their policies, not by luck of the deal), and the seed never depends on scheduling."""
     digest = hashlib.blake2b(f"{seed}|{deck_a}|{deck_b}|{chunk}".encode(), digest_size=4).digest()
     return int.from_bytes(digest, "big") & 0x7FFFFFFF
 
@@ -106,7 +106,8 @@ def play_matchups(matchups, games, seed=0, greedy=True, executor=None, horizon=N
     executor: an existing ProcessPoolExecutor to spread the work over; None plays in this process.
     collect_logs: also return every game's full engine event log (MatchupResult.logs; what the replay viewer and
     mulligan_audit read), at the cost of holding them all in memory.
-    Results depend only on (matchups, games, seed, greedy), never on the executor or its size."""
+    Greedy results depend only on (matchups, games, seed), never on the executor or its size. Sampled play
+    (greedy=False) also draws from torch's global generator, which `seed` does not set, so it is not reproducible."""
     horizon = horizon if horizon is not None else league_runner.HORIZON
     tasks, owner = [], []
     for i, m in enumerate(matchups):

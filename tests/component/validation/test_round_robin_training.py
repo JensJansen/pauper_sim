@@ -1,6 +1,6 @@
 """Self-check for validation.round_robin_training's parallel path (executor/
 n_workers on ValidationContext). Marked slow: real game engine + torch, same
-as tests/evaluation/test_roundrobin.py, whose pattern this follows."""
+as tests/unit/evaluation/test_roundrobin.py, whose pattern this follows."""
 from support.paths import SRC
 import json
 from concurrent.futures import ThreadPoolExecutor

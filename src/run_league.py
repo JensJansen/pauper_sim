@@ -6,8 +6,9 @@ every deck plus everyone's current live weights.
 Every deck owns its whole network, perception encoder included, and trains
 it end to end. A deck with no checkpoint yet starts from a
 freshly-initialized net. Each deck's own live net/optimizer persists in
-checkpoints/league/<deck_name>/live.pt; historical opponents live alongside
-as snapshot_<id>.pt (LeaguePool's own concern).
+checkpoints/<league_name>/<deck_name>/live.pt (checkpoints/league/ when no
+league name is given); historical opponents live alongside as
+snapshot_<id>.pt (LeaguePool's own concern).
 
 Parallel rollout collection (rl.training.rollout_parallel.collect_rollout_league_parallel)
 is used whenever n_workers > 1 -- benchmarked at ~3.2-3.5x wall-clock
@@ -27,7 +28,7 @@ worker paths (event dicts are picklable).
 Usage:
   python run_league.py --run-config PATH --league-config PATH
       Normal training: run-mechanics defaults (training_configs/baseline_settings.json) + one league's identity
-      (training_configs/league_*.json: league_name, roster, total_games).
+      (e.g. training_configs/small_league.json: league_name, roster, total_games).
       No game count given -- it's computed automatically from the league's own progress.json (doubles each
       batch, 1/2/4/8/..., stopping once total_games is reached). Either config's
       individual values, or --league-name/--roster/--n-workers/etc. directly, still override for one call.

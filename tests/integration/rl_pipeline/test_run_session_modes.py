@@ -52,7 +52,7 @@ def pretrained_league(tmp_path_factory):
     league_dir = tmp_path_factory.mktemp("pretrained")
     mp = pytest.MonkeyPatch()
     mp.setattr(league_runner, "HORIZON", 30)
-    mp.chdir(_SRC_DIR)  # the per-test chdir in tests/rl/conftest.py doesn't cover a module-scoped fixture
+    mp.chdir(_SRC_DIR)  # the per-test chdir (support.fixtures._cwd_in_src) doesn't cover a module-scoped fixture
     try:
         _session(league_dir, checkpoint_rate=0.3)
     finally:

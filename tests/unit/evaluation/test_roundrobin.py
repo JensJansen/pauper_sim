@@ -1,5 +1,5 @@
 """evaluation.roundrobin.run_round_robin: the round robin run_league.py --eval and the validation checks share, built on
-play_matchups (moved here from rl.league.league_runner._run_eval, whose tests these are)."""
+play_matchups."""
 from support.paths import SRC
 import json
 from collections import Counter

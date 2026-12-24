@@ -13,6 +13,11 @@ reused for every chunk, same reuse rationale run_league.py's own docstring
 describes. A validation check that raises is logged and skipped -- see
 validation.run_all -- training itself is never aborted by a bad check.
 
+After every tick it also publishes, in a background thread (webapp_publish.sync.sync_async): it commits
+the run's data in the src/webapp submodule, pushes it to the replay repo's main, and commits the new
+submodule pointer in THIS repo, on whatever branch is checked out (not pushed). It is a no-op when the
+submodule isn't checked out. analysis/eval/run_lr_decay.py --lean skips the pipeline, and with it all of this.
+
 Config (--config, e.g. training_configs/small_league.json): the same schema
 run_league.py reads (run-mechanics + league identity, "extends"-composable
 via config_loader), plus create_training_league (bool, default False),
