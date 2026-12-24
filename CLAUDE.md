@@ -8,6 +8,11 @@ there first, then commit the bumped pointer here); the mandates below apply to i
 covers both repos: a change to the engine's observable surface (action-table row order, `drl_env` names) must also update
 this repo's README and the `tests/component/action_space` pins in the same change.
 
+## BRANCH CLEANUP (standing instruction)
+
+When merging a branch, delete the merged branch afterward: locally (`git branch -d <branch>`) and on the remote if it
+was pushed (`git push origin --delete <branch>`). This applies to the `engine/` submodule too.
+
 ## RULES FAITHFULNESS MANDATE (standing instruction — highest priority for game behavior)
 
 Every game-rules decision in this engine MUST be **totally faithful to the real

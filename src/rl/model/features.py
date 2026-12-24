@@ -183,7 +183,7 @@ class CardVocab:
 
         # A card's other face: a double-faced back face (Delver of Secrets ->
         # Insectile Aberration; a transformed permanent's card_def swaps to it,
-        # game.resolution.execute_may_transform) and an omen half (Sagu Wildling
+        # game.resolution.execute_may_reveal) and an omen half (Sagu Wildling
         # -> Roost Seek; the spell on the stack carries it). Features must
         # resolve those names too. Register each such CardDef and alias its vocab
         # index to its front face's, so the embedding table size is unaffected

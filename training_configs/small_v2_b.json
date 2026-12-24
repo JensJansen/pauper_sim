@@ -1,0 +1,5 @@
+{
+  "_note": "The second small_v2 baseline run (owner, 2026-12-24): two runs per arm, since identical runs differ by 4 to 5 points (docs/PLAN.md section 2). Everything but the league name comes from small_v2.json; launch it the same way, after small_v2 finishes (the machine trains one run at a time).",
+  "extends": "small_v2.json",
+  "league_name": "small_v2_b"
+}

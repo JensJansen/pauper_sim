@@ -16,7 +16,7 @@ and `tests/component/action_space/PLAN.md`.
 
 ## 1. Where things stand
 
-- **Engine:** `8fc3a02`. The per-card oracle-conformance suite found deviations D-01 to D-62. Each is fixed or
+- **Engine:** `4a0fa73`. The per-card oracle-conformance suite found deviations D-01 to D-70. Each is fixed or
   authorized, except D-50, which the memory experiment settles (section 4, item 2). The authorized simplifications
   are listed in `engine/tests/oracle/REPORT.md`.
 - **Scope:** the 4-deck small league (`training_configs/small_league.json`: rakdos_madness, dmir_terror, elves,
@@ -30,11 +30,15 @@ and `tests/component/action_space/PLAN.md`.
 - **Training restarted** on 2026-12-24. It was stopped on 2026-12-23, at about 1,200 games per deck of `small_v2`,
   for the engine fixes from D-47 on and the cleanup. Those changed the card feature widths (to 295, 56 and 351), and
   the deck networks now also read who holds the initiative and where each dungeon marker is (20 more scalars, owner,
-  2026-12-24), so that run's checkpoints were void and are deleted. The restart: retrain `small_probe_seed`, record
-  the probe suite again, then train `small_v2` from scratch to 49,920 games per deck (520 iterations of 96, the
-  config's `total_games`), about 10 to 11 hours. The owner capped it at 50k (2026-12-24). The v2 recipe still gains
-  past 50k (the 100k run beat two 50k runs 57.5%, R11 F13), so every later arm is read against it at a matched age.
-  After that come the quality probes at snapshot ids 26, 52, 104, 208 and 259 and on the live net, and policy movement.
+  2026-12-24), so that run's checkpoints were void and are deleted. The restart was held the same day for D-63 to
+  D-70 (engine `4a0fa73`), which changed every action table (a "Find nothing (search)" row) and the card feature
+  widths again, to 296, 56 and 352. The restart: retrain `small_probe_seed`, record
+  the probe suite again, then train `small_v2` and a second run, `small_v2_b`, from scratch, one after the other,
+  each to 49,920 games per deck (520 iterations of 96, the config's `total_games`), about 10 to 11 hours each. The
+  owner capped them at 50k and asked for two (2026-12-24): identical runs differ by 4 to 5 points (section 2), and the
+  v2 recipe still gains past 50k (the 100k run beat two 50k runs 57.5%, R11 F13), so every later arm is read against
+  both at matched ages. After each come the quality probes at snapshot ids 26, 52, 104, 208 and 259 and on the live
+  net, and policy movement.
 
 ## 2. How to read an experiment
 
@@ -68,8 +72,8 @@ What the runs so far have shown about measurement:
 
 ## 4. Open work, in order
 
-1. **Freeze the baseline** once `small_v2` finishes. Save a `reference_agents/small_v2_<date>/` set: a snapshot near
-   20k games per deck and the final one, with a MANIFEST.json of ages and sha256 hashes. It's the fixed yardstick later
+1. **Freeze the baseline** once both runs finish. Save a `reference_agents/<run>_<date>/` set for each of `small_v2`
+   and `small_v2_b`: a snapshot near 20k games per deck and the final one, with a MANIFEST.json of ages and sha256 hashes. It's the fixed yardstick later
    arms are read against. Compare its quality probes with the old engine's v2 agents at the ages both have (R12 3.8:
    5k to 40k).
 2. **Memory: a public record of the whole game** (owner, 2026-12-24). Today the agent remembers only what its GRU
@@ -88,7 +92,7 @@ What the runs so far have shown about measurement:
      top of a library, the stack's order (owner). The baseline can't see stack order, but only 0.5% of real decisions
      face two or more stack items.
    - Test: the 5k-game health gate (section 2), then two runs per arm to 49,920 games per deck, read against the
-     baseline at matched ages, with the decision rule registered first. Memory probes on both arms decode revealed hand
+     two baseline runs at matched ages, with the decision rule registered first. Memory probes on both arms decode revealed hand
      cards, the top card after Brainstorm, and the opponent's casts from the network's state.
    - On branch `memory-record` in both repos, in worktrees, so the main checkout stays on `main` while the baseline
      trains. A GRU reading the record is the fallback, only if attention trains badly: recurrent recall fades past
@@ -162,5 +166,5 @@ What the runs so far have shown about measurement:
 | Curricula that start from altered states, such as low life | Excluded: they would change game behavior (rules mandate), and the engine can't start mid-game. | R12 6 |
 | Merging identical mana-payment choices | Excluded by the owner's 2026-11-18 ruling: payment choices stay with the agent. | R12 6 |
 | Sac-cost fizzle crash (engine) | Fixed 2026-11-13. The sacrifice is chosen after the mana is paid, and tapping Lotus Petal or a Treasure that was the spell's only fodder left nothing to sacrifice. Such a tap, or a cast payable only that way, is now refused. The forensic dump added to find it was removed on 2026-12-23. | engine `docs/SAC_FIZZLE_HYPOTHESES.md` |
-| Oracle conformance (engine) | 141 cards checked against Scryfall's oracle text; deviations D-01 to D-62 fixed or authorized, except D-50 (section 4, item 2). The authorized ones stay recorded in `engine/tests/oracle/REPORT.md`. | engine `tests/oracle/` |
+| Oracle conformance (engine) | 141 cards checked against Scryfall's oracle text; deviations D-01 to D-70 fixed or authorized, except D-50 (section 4, item 2). The authorized ones stay recorded in `engine/tests/oracle/REPORT.md`. | engine `tests/oracle/` |
 | The 2026-08 code cull, the agent-pipeline test plan, the engine split | Done. The test plan's owner decisions are in `tests/component/agent_pipeline/README.md`. | CL |
