@@ -220,8 +220,8 @@ src/
                            own section below.
 
 data/                      Decklists (*.txt) + league_decks.json roster, probe_states/small_league/
-                           (the policy-movement check's fixed mid-game decisions, recorded
-                           2026-12-23 on engine 2d37f86).
+                           (the policy-movement check's fixed mid-game decisions; none at the
+                           moment: recorded again before the next training run).
 docs/                      PLAN.md: where things stand, the open decisions and work, and the ledger
                            of settled ideas.
 training_configs/          Run-mechanics + league-identity JSON configs: `baseline_settings.json` (run
@@ -310,8 +310,10 @@ player a spell targets.
 Second, a **scalar vector** (`rl/decision/agent.py`'s `_scalar_features`):
 turn number, lands played, mulligans taken, whose turn, floating mana pool
 by colour, phase, life totals (capped at 200), the life totals again at fine
-resolution (capped at 20, so life 0 to 20 spans the whole [0, 1]), library sizes, opponent's hand size, and
-whether the stack targets either player directly, plus **exact counts** per
+resolution (capped at 20, so life 0 to 20 spans the whole [0, 1]), library sizes, opponent's hand size,
+whether the stack targets either player directly, who is on the play, the
+opponent's mulligans and cleanup discards, who holds the initiative and which
+Undercity room each player's dungeon marker is in, plus **exact counts** per
 side (permanents by card type, untapped permanents by type, graveyard, exile,
 stack entries) and the agent's own hand size — cardinalities the token encoder
 cannot recover by itself. All public knowledge in real Magic.
@@ -630,7 +632,8 @@ under "Evaluating agents"). Each cadence point:
   `strength_field` (per opponent deck and anchor).
 - `policy_movement` runs a fixed probe suite (`probe_states_dir`, recorded once
   with `python -m evaluation probe record`; `small_league.json` points at `data/probe_states/small_league/`, recorded
-  2026-12-23 from `small_probe_seed.json`'s league; `load_probe` refuses a suite recorded on another action table, so an
+  from `small_probe_seed.json`'s league (empty for now: the 2026-12-23 suite stopped loading on the Undercity row
+  and was deleted, so it is recorded again before the next run); `load_probe` refuses a suite recorded on another action table, so an
   engine change to a deck's table means recording it again) through the current policy and its anchors: JS divergence and
   top-1 agreement, entropy, and two scale references (snapshots one interval
   apart; a random net). Skipped without `probe_states_dir`, and for a deck with no probe file. Metrics:

@@ -259,6 +259,8 @@ def oracle_scalar(state, seat, horizon):
     out += [min(len(me.library), 60) / 60, min(len(other.library), 60) / 60, min(len(other.hand), 12) / 12]
     out += [float(pc[seat]), float(pc[1 - seat]), float(me.on_the_play), min(other.mulligans_taken, 7) / 7,
             min(other.cleanup_discard_turns, 7) / 7]
+    for who in (seat, 1 - seat):  # the initiative, then where that side's dungeon marker is
+        out += [float(state.initiative_idx == who)] + [float(state.players[who].dungeon_room == r) for r in game.ROOM_NAMES]
     import math
 
     def cnt(n):

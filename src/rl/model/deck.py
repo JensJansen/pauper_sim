@@ -119,7 +119,7 @@ class DeckNetwork(nn.Module):
         the mulligan net reuses the same encoder outputs). scalar_features:
         [B, SCALAR_FEATURE_DIM], the non-tokenized globals (life totals, turn
         number, phase one-hot, mana pools, library sizes, opponent hand size,
-        stack-targets-me/opponent, exact zone/type counts -- see rl.decision.agent._scalar_features
+        stack-targets-me/opponent, initiative and dungeon rooms, exact zone/type counts -- see rl.decision.agent._scalar_features
         for the exact composition). pointer_token_mask: [B, T] bool, True
         where a token is a currently-legal pointer target for whatever
         resolution is pending (computed by the caller from the real game
@@ -209,7 +209,11 @@ def previous_pointer_inputs(vocab_idx, features, prev_actions, seq, n_fixed):
 # +2 = my/opponent fine life totals (LIFE_FINE_AT),
 # +5 = my/opponent library size, opponent hand size, stack-targets-me/opponent,
 # +3 = on_the_play, opponent mulligans, opponent cleanup-discard turns,
+# + DUNGEON_SCALARS_DIM initiative and dungeon rooms (see DUNGEON_SCALARS_DIM),
 # + COUNT_SCALARS_DIM exact zone/type counts (see COUNT_SCALARS_DIM)
+#
+# INITIATIVE AND DUNGEON, both public: per side (mine, then the opponent's), whether it holds the initiative, then a
+# one-hot of the Undercity room its dungeon marker is in (game.ROOM_NAMES order; all zero outside the dungeon).
 #
 # EXACT COUNTS. The token encoder cannot count by itself (attention is a weighted mean), so the true cardinalities
 # the policy needs are handed over directly, per side: battlefield permanents of each card type, UNTAPPED permanents
@@ -218,6 +222,8 @@ def previous_pointer_inputs(vocab_idx, features, prev_actions, seq, n_fixed):
 COUNT_CAP = 60
 COUNT_SCALARS_PER_SIDE = 2 * len(game.CardType) + 3
 COUNT_SCALARS_DIM = 2 * COUNT_SCALARS_PER_SIDE + 1
-SCALAR_FEATURE_DIM = 4 + 2 * len(game.POOL_COLORS) + len(game.turn.Phase) + 2 + 2 + 5 + 3 + COUNT_SCALARS_DIM
+DUNGEON_SCALARS_DIM = 2 * (1 + len(game.ROOM_NAMES))
+SCALAR_FEATURE_DIM = (4 + 2 * len(game.POOL_COLORS) + len(game.turn.Phase) + 2 + 2 + 5 + 3 + DUNGEON_SCALARS_DIM
+                      + COUNT_SCALARS_DIM)
 LIFE_AT = 4 + 2 * len(game.POOL_COLORS) + len(game.turn.Phase)  # my life /LIFE_CAP; the opponent's is at LIFE_AT + 1
 LIFE_FINE_AT = LIFE_AT + 2  # my life /LIFE_FINE_CAP; the opponent's is at LIFE_FINE_AT + 1

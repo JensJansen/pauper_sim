@@ -59,8 +59,9 @@ def _scalar_features(state, seat_idx, horizon):
     turn-player, my/opponent floating mana pool, phase one-hot, my/opponent
     life (/LIFE_CAP), my/opponent life again at fine resolution
     (/LIFE_FINE_CAP), my/opponent library size, opponent's hand size, whether the stack
-    currently targets me/the opponent as a player, am-I-on-the-play, and the
-    opponent's mulligans-taken / cleanup-discard-turns, then the exact
+    currently targets me/the opponent as a player, am-I-on-the-play, the
+    opponent's mulligans-taken / cleanup-discard-turns, who holds the initiative
+    and which Undercity room each dungeon marker is in, then the exact
     zone/type counts (_side_counts for me, for the opponent, and my hand
     size). Length matches rl.model.deck.SCALAR_FEATURE_DIM.
 
@@ -101,6 +102,9 @@ def _scalar_features(state, seat_idx, horizon):
         out.append(1.0 if me.on_the_play else 0.0)
         out.append(min(other.mulligans_taken, 7) / 7)
         out.append(min(other.cleanup_discard_turns, 7) / 7)
+        for idx in (seat_idx, 1 - seat_idx):  # rl.model.deck's INITIATIVE AND DUNGEON note
+            out.append(1.0 if s.initiative_idx == idx else 0.0)
+            out += [1.0 if s.players[idx].dungeon_room == room else 0.0 for room in game.ROOM_NAMES]
         # exact counts the token encoder cannot recover on its own (rl.model.deck's EXACT COUNTS note)
         out += _side_counts(s, seat_idx) + _side_counts(s, 1 - seat_idx) + [_count_scalar(len(me.hand))]
         return out

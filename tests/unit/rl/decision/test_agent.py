@@ -131,11 +131,11 @@ def test_scalar_features_library_hand_size_and_stack_targets():
     sf1 = _scalar_features(sf_state, 1, horizon=40)
     # Layout: [..., my_library, opp_library, opp_hand, stack_targets_me,
     # stack_targets_opponent, on_the_play, opp_mulligans,
-    # opp_cleanup_discards, <COUNT_SCALARS_DIM exact counts>]. Counted from the
-    # end on purpose, so a future append shifts these indices too -- which is
-    # why the count block's width is subtracted explicitly.
-    from rl.model.deck import COUNT_SCALARS_DIM
-    t = -COUNT_SCALARS_DIM
+    # opp_cleanup_discards, <DUNGEON_SCALARS_DIM initiative/rooms>, <COUNT_SCALARS_DIM
+    # exact counts>]. Counted from the end on purpose, so a future append shifts
+    # these indices too -- which is why the tail blocks' widths are subtracted explicitly.
+    from rl.model.deck import COUNT_SCALARS_DIM, DUNGEON_SCALARS_DIM
+    t = -COUNT_SCALARS_DIM - DUNGEON_SCALARS_DIM
     my_lib_i, opp_lib_i, opp_hand_i, targets_me_i, targets_opp_i = t - 8, t - 7, t - 6, t - 5, t - 4
     assert sf0[my_lib_i] == 40 / DECK_SIZE_CAP and sf0[opp_lib_i] == 10 / DECK_SIZE_CAP
     assert sf1[my_lib_i] == 10 / DECK_SIZE_CAP and sf1[opp_lib_i] == 40 / DECK_SIZE_CAP, (
@@ -255,25 +255,40 @@ def test_scalar_features_length_matches_the_declared_dim():
 def test_on_the_play_is_seat_specific_and_actually_reaches_the_policy():
     """on_the_play must reach the main policy, seat-specific: exactly one
     seat is on the play."""
-    from rl.model.deck import COUNT_SCALARS_DIM, SCALAR_FEATURE_DIM
+    from rl.model.deck import COUNT_SCALARS_DIM, DUNGEON_SCALARS_DIM, SCALAR_FEATURE_DIM
     decklist = game.parse_decklist_file("../data/mono_red_madness.txt")
     state = game.new_multiplayer_game_state([decklist, decklist], 0, random.Random(0))
-    idx = SCALAR_FEATURE_DIM - COUNT_SCALARS_DIM - 3  # on_the_play, then opp mulligans, then opp cleanup discards
+    idx = SCALAR_FEATURE_DIM - COUNT_SCALARS_DIM - DUNGEON_SCALARS_DIM - 3  # on_the_play, opp mulligans, opp cleanup discards
     seat0 = _scalar_features(state, 0, horizon=20)[idx]
     seat1 = _scalar_features(state, 1, horizon=20)[idx]
     assert {seat0, seat1} == {0.0, 1.0}, f"exactly one seat is on the play, got {seat0}/{seat1}"
     assert seat0 == 1.0, "starting_player_idx=0 means seat 0 is on the play"
 
 
+def test_initiative_and_dungeon_rooms_are_seen_by_both_seats_from_their_own_side():
+    """Both are public: each seat sees who holds the initiative and where each dungeon marker is, its own side first."""
+    from rl.model.deck import COUNT_SCALARS_DIM, DUNGEON_SCALARS_DIM, SCALAR_FEATURE_DIM
+    decklist = game.parse_decklist_file("../data/mono_red_madness.txt")
+    state = game.new_multiplayer_game_state([decklist, decklist], 0, random.Random(0))
+    state.initiative_idx = 1
+    state.players[1].dungeon_room = "Forge"
+    at = SCALAR_FEATURE_DIM - COUNT_SCALARS_DIM - DUNGEON_SCALARS_DIM
+    outside = [0.0] * (1 + len(game.ROOM_NAMES))
+    holder_in_forge = [1.0] + [1.0 if room == "Forge" else 0.0 for room in game.ROOM_NAMES]
+    assert _scalar_features(state, 0, horizon=20)[at:at + DUNGEON_SCALARS_DIM] == outside + holder_in_forge
+    assert _scalar_features(state, 1, horizon=20)[at:at + DUNGEON_SCALARS_DIM] == holder_in_forge + outside
+
+
 def test_opponent_mulligans_and_cleanup_discards_are_read_from_the_OTHER_seat():
     """Both are public information in real Magic. Must read the opponent's
     counters, not the reader's own."""
-    from rl.model.deck import COUNT_SCALARS_DIM, SCALAR_FEATURE_DIM
+    from rl.model.deck import COUNT_SCALARS_DIM, DUNGEON_SCALARS_DIM, SCALAR_FEATURE_DIM
     decklist = game.parse_decklist_file("../data/mono_red_madness.txt")
     state = game.new_multiplayer_game_state([decklist, decklist], 0, random.Random(0))
     state.players[1].mulligans_taken = 3
     state.players[1].cleanup_discard_turns = 5
-    mull_idx, discard_idx = SCALAR_FEATURE_DIM - COUNT_SCALARS_DIM - 2, SCALAR_FEATURE_DIM - COUNT_SCALARS_DIM - 1
+    end = SCALAR_FEATURE_DIM - COUNT_SCALARS_DIM - DUNGEON_SCALARS_DIM
+    mull_idx, discard_idx = end - 2, end - 1
 
     seat0 = _scalar_features(state, 0, horizon=20)  # opponent is player 1
     assert seat0[mull_idx] == pytest.approx(3 / 7)

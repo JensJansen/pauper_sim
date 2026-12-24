@@ -16,20 +16,23 @@ and `tests/component/action_space/PLAN.md`.
 
 ## 1. Where things stand
 
-- **Engine:** `879addb`. The per-card oracle-conformance suite found deviations D-01 to D-62. Each is fixed or
-  authorized, except two the owner holds (section 3): D-50 and D-62. The authorized simplifications are listed in
+- **Engine:** `10c0f90`. The per-card oracle-conformance suite found deviations D-01 to D-62. Each is fixed or
+  authorized, except D-50, which the owner holds (section 3). The authorized simplifications are listed in
   `engine/tests/oracle/REPORT.md`.
 - **Scope:** the 4-deck small league (`training_configs/small_league.json`: rakdos_madness, dmir_terror, elves,
   mono_red_rally). Expand to more decks only once an improvement is proven on four (owner, 2026-12-23).
 - **Recipe:** v2 (`training_configs/small_v2.json`). The learning rate falls linearly from 2e-4 to 2e-5 over the run
   (applied by `src/analysis/eval/run_lr_decay.py`). It uses gamma 1, lambda 0.97 and 96 games per deck per iteration.
   The fine-resolution life columns (P1) are standard in every deck network.
-- **Probe suite:** `data/probe_states/small_league/`, recorded 2026-12-23 on engine `2d37f86`. Void now: every table
-  gained a `Choose: Undercity` row (D-59), and `load_probe` refuses a suite recorded on another table.
+- **Probe suite:** none at the moment. The 2026-12-23 suite stopped loading when every table gained a
+  `Choose: Undercity` row (D-59), and was deleted with the agents it was recorded from. Until it is recorded again,
+  `policy_movement` skips.
 - **Training is stopped** (owner, 2026-12-23), at about 1,200 games per deck of the `small_v2` baseline. What it
   waited on is done: the engine fixes from D-47 on, and this cleanup. They changed the card feature widths (to 295, 56
-  and 351), so that run's checkpoints are void. Next: archive `checkpoints/small_v2`, retrain `small_probe_seed`,
-  re-record the probe suite, and train `small_v2` from scratch to 100,032 games per deck (1,042
+  and 351), and the deck networks now also read who holds the initiative and where each dungeon marker is (20 more
+  scalars, owner, 2026-12-24). So that run's checkpoints are void; they are archived. The owner holds the restart
+  for a discussion of memory first (2026-12-24). Then: retrain `small_probe_seed`, re-record the probe suite, and
+  train `small_v2` from scratch to 100,032 games per deck (1,042
   iterations of 96; the config's `total_games` is 100,000), about 20 to 22 hours. After that come the quality probes
   at snapshot ids 26, 52, 104, 208, 312 and 416 and on the live net, and policy movement.
 
@@ -63,7 +66,6 @@ What the runs so far have shown about measurement:
 | D10 | Wider networks under v2 (P8)? | Re-run the two 5k-game health gates with the v2 settings, about 1.2 hours each. A pass leads to a wide v2 run to 20k, read against v2 at matched age. It was deferred until P1 had read, and P1 has now read. |
 | D4 | A many-core machine, for about 10 times the data rate? | Open. It's the only affordable way to resolve effects under about 3 points. |
 | Engine D-50 | Land Grant's reveals show the opponent nothing. What should the opponent still believe once a revealed card leaves the hand face down, and do known library positions count? | Tabled by the owner on 2026-12-24 for a longer, concrete discussion. Not to be built before it. |
-| Engine D-62 | A target that turns illegal other than by leaving the battlefield (608.2b) still counts as legal on resolution. No pool card can cause it. Fix it now, or authorize it until a card needs it? | Owner's call. |
 
 ## 4. Open work, in order
 
@@ -137,5 +139,5 @@ What the runs so far have shown about measurement:
 | Curricula that start from altered states, such as low life | Excluded: they would change game behavior (rules mandate), and the engine can't start mid-game. | R12 6 |
 | Merging identical mana-payment choices | Excluded by the owner's 2026-11-18 ruling: payment choices stay with the agent. | R12 6 |
 | Sac-cost fizzle crash (engine) | Fixed 2026-11-13. The sacrifice is chosen after the mana is paid, and tapping Lotus Petal or a Treasure that was the spell's only fodder left nothing to sacrifice. Such a tap, or a cast payable only that way, is now refused. The forensic dump added to find it was removed on 2026-12-23. | engine `docs/SAC_FIZZLE_HYPOTHESES.md` |
-| Oracle conformance (engine) | 141 cards checked against Scryfall's oracle text; deviations D-01 to D-61 fixed or authorized, except D-50 (section 3). The authorized ones stay recorded in `engine/tests/oracle/REPORT.md`. | engine `tests/oracle/` |
+| Oracle conformance (engine) | 141 cards checked against Scryfall's oracle text; deviations D-01 to D-62 fixed or authorized, except D-50 (section 3). The authorized ones stay recorded in `engine/tests/oracle/REPORT.md`. | engine `tests/oracle/` |
 | The 2026-08 code cull, the agent-pipeline test plan, the engine split | Done. The test plan's owner decisions are in `tests/component/agent_pipeline/README.md`. | CL |
