@@ -16,9 +16,10 @@ and `tests/component/action_space/PLAN.md`.
 
 ## 1. Where things stand
 
-- **Engine:** `c33dc0f`. The per-card oracle-conformance suite found deviations D-01 to D-71. Each is fixed or
-  authorized, except D-50, which the memory experiment settles (section 4, item 2). D-72, in this repo's encoder, is
-  an unauthorized deviation (section 4). Both kinds are listed in `engine/tests/oracle/REPORT.md`.
+- **Engine:** `22ba55f`. The per-card oracle-conformance suite found deviations D-01 to D-71. Each is fixed or
+  authorized, except D-50, which the memory experiment settles (section 4, item 2). D-73 is the id the game-end
+  simplification got on 2026-12-24 (authorized 2026-11-16). D-72, in this repo's encoder, and D-74, in the engine's
+  combat damage, are unauthorized deviations (section 4). Every kind is listed in `engine/tests/oracle/REPORT.md`.
 - **Scope:** the 4-deck small league (`training_configs/small_league.json`: rakdos_madness, dmir_terror, elves,
   mono_red_rally). Expand to more decks only once an improvement is proven on four (owner, 2026-12-23).
 - **Recipe:** v2 (`training_configs/small_v2.json`). The learning rate falls linearly from 2e-4 to 2e-5 over the run
@@ -142,6 +143,10 @@ baselines must play the same game. They are listed in `engine/tests/oracle/REPOR
 
 - **D-72:** the agent never sees the five cards Lead the Stampede shows its caster, only whether the card on offer is
   a creature. Its test fails by design, and the encoder carries its comment.
+- **D-74:** a combat damage step checks the defender's life after each part of it, not once after the whole
+  simultaneous event (510.2, 702.15b), so a lifelink blocker's gain from the same step can come after the defender
+  has already lost. `dmir_terror`'s Unexpected Fangs reaches it, so the baseline runs play with it. Its test fails by
+  design, and `combat_damage_step` carries its comment.
 - **Not one:** Delver of Secrets' reveal choice was made without seeing the top card (`mono_blue_terror`). No active
   agent plays that deck, so the fix staled nothing: an ordinary bug, fixed 2026-12-24. No four-deck game reaches it,
   so the baseline runs play exactly as before.
