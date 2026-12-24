@@ -36,7 +36,7 @@ def _selected(meta, mask):
 
 def record_probe_set(deck, agents_by_deck, decklists, deck_ctxs, n_games, seed, horizon):
     """Plays `n_games` reference games of `deck` and returns the probe set:
-    {"deck", "episodes": [{"tokens", "scalar", "mask", "action", "probe": [bool per decision]}]}.
+    {"deck", "episodes": [{"tokens", "scalar", "mask", "action", "probe": [bool per decision]}], "seed", "n_games"}.
 
     agents_by_deck: {(deck_name, age_label): factory() -> a fresh SeatAgent} for every deck/age that may appear.
     Each game picks the probe deck's age, the opponent deck and its age, and the seat, from the seeded rng, so the
@@ -106,7 +106,7 @@ def table_fingerprint(fixed_table):
 
 
 def save_probe(path, probe, vocab, fixed_table):
-    """Writes the probe set gzip-compressed (~3 MB for 80 games). Card vocabulary indices are replaced by card names
+    """Writes the probe set gzip-compressed (2 to 9 MB for 80 games). Card vocabulary indices are replaced by card names
     (vocab.json is append-only, so its indices depend on the order decks were first seen and are not stable across
     a rebuilt vocab); load_probe maps them back through whatever vocab it is given."""
     by_index = {i: name for name, i in vocab.name_to_index.items()}
@@ -121,8 +121,8 @@ def save_probe(path, probe, vocab, fixed_table):
 
 def load_probe(path, vocab, fixed_table):
     """Reads a save_probe file for the given vocab and the deck's current fixed action table. Raises ValueError if the
-    table's labels changed since it was recorded (the stored actions would mean something else) or a stored card is
-    missing from the vocab."""
+    table's labels changed since it was recorded (the stored actions would mean something else), and KeyError if a
+    stored card is missing from the vocab."""
     with gzip.open(path, "rb") as f:
         probe = pickle.load(f)
     if probe["table_sha"] != table_fingerprint(fixed_table):

@@ -104,7 +104,7 @@ def _analyze(labels, pair_wins):
 def main():
     p = argparse.ArgumentParser(description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--league", default="4_deck_subleague_test")
+    p.add_argument("--league", default="small_v2")
     p.add_argument("--snapshots", default="0,58,116,174,232,289",
                    help="comma-separated snapshot ids and/or 'live', spanning the run")
     p.add_argument("--games", type=int, default=100, help="games per pair")

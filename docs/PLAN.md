@@ -24,8 +24,10 @@ and `tests/component/action_space/PLAN.md`.
   (applied by `src/analysis/eval/run_lr_decay.py`). It uses gamma 1, lambda 0.97 and 96 games per deck per iteration.
   The fine-resolution life columns (P1) are standard in every deck network.
 - **Probe suite:** `data/probe_states/small_league/`, recorded 2026-12-23 on engine `2d37f86`.
-- **Running:** the refresh queue (`logs/refresh_2026-12/run_refresh_resume.ps1`). Since 2026-12-23 at 21:53 it has been
-  training the baseline league `small_v2` to 100,032 games per deck, about 20 to 22 hours. Then come the quality probes
+- **Training is stopped** (owner, 2026-12-23), at about 1,200 games per deck of the `small_v2` baseline. Fix first:
+  the engine's open D-47 (activated abilities pay their costs before choosing targets) and this cleanup. Then:
+  re-record the probe suite on the fixed engine, and train `small_v2` from scratch to 100,032 games per deck (1,042
+  iterations of 96; the config's `total_games` is 100,000), about 20 to 22 hours. After that come the quality probes
   at snapshot ids 26, 52, 104, 208, 312 and 416 and on the live net, and policy movement.
 
 ## 2. How to read an experiment
@@ -40,7 +42,9 @@ What the runs so far have shown about measurement:
 - Relative strength can't see a blind spot the whole population shares (R12 G1). Read
   `src/analysis/eval/quality_probe.py` beside every strength reading.
 - Never read one snapshot: neighbouring snapshots differ by several points. Pool adjacent ids.
-- A new architecture passes the 5k-game health gate before a full run (`src/analysis/eval/unit_health.py`):
+- A new architecture passes the 5k-game health gate before a full run. `src/analysis/eval/unit_health.py` measures
+  the unit fractions; `src/analysis/eval/report_metrics.py` reads KL, explained variance and NaN rows from
+  `metrics.jsonl`:
   - mean KL per update at most 0.010;
   - near-inactive feed-forward units in the last encoder layer at most 10%;
   - saturated trunk units at most 10%;
@@ -63,8 +67,8 @@ What the runs so far have shown about measurement:
    yardstick later arms are read against. Compare its quality probes with the old engine's 100k v2 agents (R12 3.8).
 2. **P4, exploitability (D14).** For each deck, a learner starts from the main agent's weights and trains 10k to 20k
    games against the frozen main agents only. Its score minus 50% is that deck's exploitability.
-   - Cost: about a day of work, since `run_best_response.py` already trains against a frozen field, plus 1.7 to 3.4
-     hours of machine time.
+   - Cost: about a day of work, plus 1.7 to 3.4 hours of machine time. `run_best_response.py` already trains against a
+     frozen field, but from scratch: it needs a start from the main agent's weights.
    - Exploiters as league members come afterwards, for 25 to 100% more training compute.
 3. **P2, auxiliary heads.** Small heads predict each side's life change by the agent's next turn, and whether the
    game ends within two turns. The targets come from later rows of the same episode. Loss weight: 0.1 to 0.5 of the
@@ -112,6 +116,8 @@ What the runs so far have shown about measurement:
 | The v2 recipe: decay, gamma 1 with lambda 0.97, 96 games per iteration | 54.9% against the baseline recipe at 20k and 56.7% at 50k; still gaining to 100k (57.5% against the 50k v2 runs). It's the default. Which of the three changes carries the gain is unknown. | R11 F11–F13 |
 | Chunked PPO update | Memory bounded at a 1.6 GB peak, no loss of strength (53.3% and 53.8% at 20k). Adopted. | R11 F9 |
 | Padded steps before the ratio's exponential | Fixed 2026-11-18. | R11 O12 |
+| A config's `encoder` key under `run_league.py` | Ignored until 2026-11-18: a wide-encoder config run through `run_league.py` trained the default encoder under its wide trunk. Both entry points read it now. | `git show 1002d60:README.md` |
+| `vs_history`, a two-anchor "current against old self" check | Retired 2026-11-10 for `strength_history`'s ladder of ages. `report_metrics.py` still reads its old metrics lines. | `git show 1002d60:README.md` |
 | A network five times wider, on the baseline settings (arm A) | Unstable from the start, and lost at every age (27.9% at 50k). Lower learning rates fixed the update size, but not the inactive units or the critic. Capacity itself is still untested (D10). | R11 F1, F10 |
 | Averaging the weights of the last 8 or 24 snapshots | No gain (48.9% and 50.2%). | R11 F4 |
 | Resetting inactive units | No gain (48.1% against the control). | R11 O2 |

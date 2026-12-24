@@ -18,7 +18,7 @@ pool of historical opponents. No framework dependencies beyond PyTorch.
 | **Decks** | `data/*.txt` + `league_decks.json` | An 11-deck roster (see below). |
 | **Training pipeline** | `src/run_training_pipeline.py` | Trains a whole league end to end (encoder + policy together), running the full `validation/` check suite on a cadence. The primary way to train. |
 | **Training driver** | `src/run_league.py` | One training session; `--matchup`/one-off debug runs. |
-| **Validation checks** | `src/validation/` | Mid-run quality/stats checks (round robins, mulligan quality, vs. history), run by `run_training_pipeline.py`. |
+| **Validation checks** | `src/validation/` | Mid-run quality/stats checks (round robins, mulligan quality, strength history, policy movement), run by `run_training_pipeline.py`. |
 | **Web app** | `src/webapp/` | React app (replay viewer, validation stats, methodology) plus the small Flask API behind it, with a publicly-hostable entrypoint. |
 
 **Roster** (`data/league_decks.json`): `mono_red_madness`, `rakdos_madness`,
@@ -126,6 +126,22 @@ src/
                            check, run through by run_training_pipeline.py.
                            To add a new check: write a module (NAME + run(ctx)),
                            register it in __init__.py's CHECKS list.
+    __init__.py              CHECKS registry + run_all(ctx) (log-and-continue on
+                             a check that raises).
+    _common.py               ValidationContext + shared net-loading/output-
+                             writing/metrics.jsonl helpers every check uses.
+    round_robin_primary.py   primary_vs_primary_round_robin.
+    round_robin_training.py  primary_vs_training_round_robin (full cross product).
+    mulligan_audit.py        mulligan_audit (per-deck + league rollup).
+    strength_history.py      strength_history: current agents vs their own and
+                             every deck's snapshots at a ladder of ages.
+    policy_movement.py       policy_movement: how far the policy has moved on a
+                             fixed probe suite (evaluation/probe.py).
+    progress_indicator.py    progress_indicator: the report-only label (IMPROVING /
+                             CHURNING / STUCK / FLAT / WARMUP) built from the two above.
+    round_robin_review.py    primary_round_robin_review (2 games/pairing, for
+                             human review -- writes to the webapp's own
+                             logs/replays/<league>/, not checkpoints/).
   evaluation/              Strength evaluation of agents from ANY checkpoint
                            directories (AgentRef = deck + league dir), so the two
                            sides can come from different leagues/training arms:
@@ -143,22 +159,6 @@ src/
                            `field` over a league's archived snapshots; cli_probe.py:
                            `record` / `run` the policy-movement probe); see
                            "Evaluating agents" below.
-    __init__.py              CHECKS registry + run_all(ctx) (log-and-continue on
-                             a check that raises).
-    _common.py               ValidationContext + shared net-loading/output-
-                             writing/metrics.jsonl helpers every check uses.
-    round_robin_primary.py   primary_vs_primary_round_robin.
-    round_robin_training.py  primary_vs_training_round_robin (full cross product).
-    mulligan_audit.py        mulligan_audit (per-deck + league rollup).
-    strength_history.py      strength_history: current agents vs their own and
-                             every deck's snapshots at a ladder of ages.
-    policy_movement.py       policy_movement: how far the policy has moved on a
-                             fixed probe suite (evaluation/probe.py).
-    progress_indicator.py    progress_indicator: the report-only label (IMPROVING /
-                             CHURNING / STUCK / FLAT / WARMUP) built from the two above.
-    round_robin_review.py    primary_round_robin_review (2 games/pairing, for
-                             human review -- writes to the webapp's own
-                             logs/replays/<league>/, not checkpoints/).
   analysis/                Inspection and experiment tools. None modifies an existing
                            league's live.pt/mulligan.pt (mulligan_retrain/ writes a new
                            mulligan_bootstrap*.pt); the experiment launchers
@@ -189,6 +189,9 @@ src/
       unit_health.py           Unit-level health of a league's networks at chosen snapshot ages (inactive,
                                constant and saturated units, effective rank, per layer) on shared states;
                                the 5k-game health gate (docs/PLAN.md section 2).
+      compare_arms.py          Head-to-head of two training arms at matched snapshot ids (greedy, paired seeds),
+                               pooled over decks with per-deck sign agreement; also the continue-vs-stop anchor
+                               test (--b-ids).
       profile_games.py         Where a game's wall time goes (decision step vs engine), the forced-decision
                                share, episode lengths and the recorded-decision mix; --cprofile N lists the
                                costliest functions. The baseline for data-throughput work.
@@ -285,7 +288,7 @@ defender, indestructible, devoid, changeling, enchantment), and every printed
 subtype (a Changeling shows every creature type and no other subtype). A **behavior block** (`rl/model/card_behavior.py`) then reads what a
 card's *code* does, so cards that print alike but act differently (Cast Down vs
 Unexpected Fangs, Lightning Bolt vs Galvanic Blast, Dispel vs Mental Note, the
-three Urza lands) no longer share a vector: the shared engine primitives its code
+three Urza lands) do not share a vector: the shared engine primitives its code
 reaches (kept when 2–40 cards reach them), the small constants in its own code
 (damage amounts, mill counts), and categorical `extra` values such as
 `tron_type`. Only three pairs still collide, and they are the same card as
@@ -324,9 +327,7 @@ between decks but the card index mapping:
   `d_model // 16`) sizes FRESH decks' encoders, and every loader reads a saved net's
   shape off its checkpoint (`rl.model.arch.encoder_kwargs_from_state_dict`), so nets of
   different sizes can play each other. `trunk_hidden` sizes the trunk the same way. Both
-  `run_training_pipeline.py` and `run_league.py` read these keys (until 2026-11-18
-  `run_league.py` ignored `encoder`, so a wide-encoder config run through it trained the
-  default encoder under its wide trunk).
+  `run_training_pipeline.py` and `run_league.py` read these keys.
   A side with no tokens (e.g. the opponent's empty board early in a game) pools to an
   exact zero summary — never to whichever token happens to come first.
   **Counting.** Attention is a weighted mean, so identical cards add nothing to it: n
@@ -439,7 +440,8 @@ Key flags:
   `--n-iterations`, doubles the batch size each invocation until this many
   games/deck have been played.
 - `--checkpoint-opponent-rate` — probability a sampled opponent is a frozen
-  historical snapshot instead of live weights (default 0.0).
+  historical snapshot instead of live weights (default 0.0 without a config;
+  `baseline_settings.json` sets 0.15).
 - `--pfsp` / `--no-pfsp` — PFSP-weight opponent sampling instead of uniform
   (default True).
 
@@ -451,14 +453,9 @@ checks** below.
 `overlap_collect` (default `false`) pipelines the two stages of a round: while
 the PPO update for deck *k* runs on the GPU, the workers already collect deck
 *k+1*, from the weights as they stood just before update *k* (one update older
-than the sequential schedule uses). Measured on the production config (11 decks
-× 60 games, 6 workers): 11.98 → 9.06 s/round (24.4% faster; the ceiling is the
-28% the update takes). The cost is that one-update policy lag, which is
-off-policy data for PPO's ratio/clip to absorb. A paired A/B over 10,020
-games/deck on the 11-deck league (`docs/PLAN.md`, settled) found no detectable cost
-to learning (L1 − S = +0.10 score points, 95% interval [−1.05, +1.25], head-to-head
-51.6% for the sequential arm, indistinguishable PPO statistics) for 24% less wall
-time, so `small_league.json` turns it on; the code default stays `false`. A round
+than the sequential schedule uses). The cost is that one-update policy lag, off-policy
+data for PPO's ratio/clip to absorb; measured, it cost no detectable learning for 24% less
+wall time (`docs/PLAN.md` section 5), so `small_league.json` turns it on; the code default stays `false`. A round
 is only prefetched across an iteration boundary when no mulligan flush or snapshot
 is due there. Needs `n_workers > 1`.
 
@@ -473,11 +470,8 @@ run-config `"ppo"` object; an unknown key is a hard error.
 `ent_coef` defaults to `None` (`rl.training.train.ent_coef_schedule`'s
 0.02 -> 0.005 anneal); a float pins it constant instead.
 
-**Default recipe for new small-league runs (2026-11-20): `training_configs/small_v2.json`**
-(`docs/PLAN.md`, settled). It is the "v2" recipe that beat the
-baseline recipe at 20k games/deck (S = 54.9% pooled over two runs per recipe) and again at 50k
-(S50 = 56.7%, with two new v2 runs against the two baseline-recipe runs continued to 50k), and one long v2 run kept gaining to 100k
-games/deck (G = 57.5% against two v2 runs at 50k, decay stretched over 100k):
+**Default recipe for new small-league runs: `training_configs/small_v2.json`** (its results:
+`docs/PLAN.md` section 5):
 `games_per_iteration` 96,
 `ppo.gamma` 1.0, `ppo.gae_lambda` 0.97, `ppo.max_token_rows` 40000, plus a linear learning-rate decay
 2e-4 -> 2e-5 over the run. The decay is not a config key (the stock loop has a flat `ppo.lr`); it is
@@ -486,8 +480,8 @@ applied by the launcher, from `src/`:
 --lean <ceil(total_games / 96)> --lr-start 2e-4 --lr-end 2e-5 --decay-games <total_games>`
 (`run_league.py` semantics: no twin, no in-run checks, `overlap_collect` on). A config extending
 `small_v2.json` must not define its own `ppo` object (a child's replaces its parent's: the loader
-merges shallowly). `baseline_settings.json`, `PPO_DEFAULTS` and `small_league.json` are unchanged and
-still describe the baseline recipe (the tests pin them).
+merges shallowly). `baseline_settings.json`, `PPO_DEFAULTS` and `small_league.json` describe the baseline
+recipe (the tests pin them).
 The 4x larger iteration changes two things besides the batch: the mulligan net steps every 768
 games/deck instead of 192 (`MULLIGAN_UPDATE_EVERY` counts iterations), and there are 4x fewer PPO rounds.
 
@@ -523,10 +517,9 @@ between sessions with no conversion.
 
 ### Reduced parameter surface
 
-Not exposed as CLI flags: `--games-per-iteration` (derived), the PPO
+Not exposed as CLI flags: `--games-per-iteration` (derived) and the PPO
 minibatch ramp (`rl.training.train.batch_size_for_iteration`'s own 4->16
-episode defaults), and a batch-size safety cap (now the job of whatever
-repeatedly re-invokes `run_league.py` and health-checks between calls).
+episode defaults).
 
 Kept as real per-run decisions: `--total-games`, `--n-workers`,
 `--checkpoint-opponent-rate`, `--games`/`--seed`, `--n-iterations` (a debug
@@ -546,10 +539,8 @@ JSON line per record:
 
 The primary-vs-training-league comparison and the other quality checks don't
 append here automatically every session -- they're validation/'s checks, on
-their own much coarser cadence. See **Validation checks**. (`vs_history`, a
-2-anchor "current vs old self" check, was retired 2026-11-10 in favour of
-`strength_history`'s ladder; its old `kind: "vs_history"` lines stay readable
-in archived `metrics.jsonl` files and in `analysis/eval/report_metrics.py`.)
+their own much coarser cadence. See **Validation checks**. (Archived `metrics.jsonl` files may hold `kind: "vs_history"` lines from a
+retired check; `analysis/eval/report_metrics.py` still reads them.)
 
 Every game also gets one `game_over` event (`winner`, `turn_won`, `drawn`) appended
 to its own `event_log`.
@@ -557,8 +548,9 @@ to its own `event_log`.
 `python analysis/eval/report_metrics.py <league_dir> [--window N]` prints a
 plain-text summary from `metrics.jsonl` — stdlib only. Leads with the
 per-record sequence for every win-rate series before pooling (pooling
-hides a decline). Four verdicts: `IMPROVING` / `FLAT` / `REGRESSING`
-(linear decline) / `PAST PEAK` (below a window this run already reached).
+hides a decline). Five verdicts: `IMPROVING` / `FLAT` / `REGRESSING`
+(linear decline) / `PAST PEAK` (below a window this run already reached) /
+`SATURATED` (late win rate at or above `evaluation.verdicts.SATURATED_AT`, 0.95).
 `PAST PEAK`'s threshold is Šidák-corrected for the number of windows
 searched. `FLAT` is annotated with the minimum effect the sample size
 could have detected.
@@ -581,9 +573,7 @@ Seven checks today (the last three are the *history checks*, described after the
 - **`primary_vs_primary_round_robin`** — every training deck plays every
   other, mirrors included, on current live weights. A deck's recorded win
   rate is its record against the *other* decks (mirror games are played and
-  listed under `pairings` but excluded from `deck_totals`/`win_rate`; metrics
-  lines written before 2026-11-10 counted each mirror as a guaranteed win, so
-  they sit a flat 1/11 higher and are not comparable). Its own output file
+  listed under `pairings` but excluded from `deck_totals`/`win_rate`). Its own output file
   (`checkpoints/<league>/checks/primary_vs_primary_round_robin_<N>games.json`)
   embeds every one of those games' full event log (a `"games"` key)
   alongside the aggregate win/loss summary, so that exact file opens
@@ -1007,15 +997,15 @@ game viewing).
   `check_state_based_actions` recomputes them each check), colored red/
   green against the printed `base_power`/`base_toughness` it entered with.
 - **`pass` is dropped entirely** (owner-authorized): a pass carries no
-  information beyond the stack resolving or the phase advancing, and was
+  information beyond the stack resolving or the phase advancing, and is
   often a large fraction of a game's step count.
 - **A phase with nothing but passes is skipped straight through** to
   whatever phase actually has something happen (`phase_change` is
   buffered until a real event or the next phase-change resolves it).
 - `decision_weights` panels are buffered alongside their phase's header
-  (owner directive, 2026-08-19): they fire for any >1-option decision
-  regardless of whether the choice was pass, so a merely-considered-and-
-  declined action no longer defeats the empty-phase collapse above.
+  (owner directive): they fire for any >1-option decision regardless of
+  whether the choice was pass, so a merely-considered-and-declined action
+  does not defeat the empty-phase collapse above.
 - A one-row bar shows the turn, whose turn it is, and clickable phase pills (each jumps to that phase in the current
   turn) next to the step/phase/turn arrows, a scrubber and an event-number box.
 - Deferred, not in scope: live re-inference against an arbitrary checkpoint.

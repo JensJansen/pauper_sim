@@ -2,10 +2,11 @@
 
   python -m evaluation probe record --league DIR --probes OUTDIR [--decks a,b] [--games 60] [--seed 3]
                                 [--ref-ages 10000,40000,final] [--workers 6]
-      Plays fixed-seed reference games of each deck (the deck at each reference age against random decks at random
-      reference ages) and stores them as probe_<deck>.pkl.gz in OUTDIR. Done once; the same set is used for every
+      Plays fixed-seed reference games of each deck (per game: the deck at a random reference age against a random
+      deck at a random reference age) and stores them as probe_<deck>.pkl.gz in OUTDIR. Done once; the same set is used for every
       checkpoint, forever.
-  python -m evaluation probe run --league DIR --probes OUTDIR [--ages 1000,...,final] [--out FILE.json] [--workers 6]
+  python -m evaluation probe run --league DIR --probes OUTDIR [--decks a,b] [--ages 1000,...,final]
+                                [--games-per-snapshot N] [--out FILE.json] [--workers 6]
       For each deck and age: the policy's action distribution over the probe decisions, then its distance (mean
       Jensen-Shannon divergence, nats; top-1 agreement) to the previous age and to the final policy, and its entropy.
       Scale references per deck: the same measure between two snapshots ONE snapshot interval apart (the normal

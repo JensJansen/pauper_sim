@@ -6,8 +6,6 @@ can be tested without spawning a training subprocess.
 """
 import json
 
-import pytest
-
 from rl.league.league_runner import (_append_metric, _load_progress, _next_batch_games, _save_progress,
                               advance_progress, checkpoint_progress, should_snapshot)
 from rl.training.train import batch_size_for_iteration, ent_coef_schedule
@@ -202,26 +200,28 @@ def test_the_adopted_lr_matches_the_arm_that_justified_it():
 # exactly one knob off baseline_settings.json (no accidental confounds).
 
 
-def test_trunk_width_is_read_off_an_existing_checkpoint_not_the_config():
+def test_trunk_width_is_read_off_an_existing_checkpoint_not_the_config(tmp_path):
     """trunk_hidden is per-league configurable, which creates a hazard: a
     config edit could silently shape-mismatch a league already on disk, or a
     cross-league load could build the wrong shape and load garbage. An
     existing checkpoint is the sole authority on its own width; the config
     applies only to a deck with no live.pt yet. Pins that the inference
-    actually reads the tensors, using a real baseline checkpoint as fixture."""
-    from rl.checkpoint import trunk_hidden_from_deck_checkpoint
+    actually reads the tensors: a checkpoint saved at a non-default width
+    reads back as that width."""
+    from rl.checkpoint import save_deck_checkpoint, trunk_hidden_from_deck_checkpoint
     from rl.league.league_runner import TRUNK_HIDDEN
-    from repo_paths import CHECKPOINTS_DIR
+    from rl.model.arch import SetTransformer
+    from rl.model.deck import DeckNetwork
 
-    baseline = CHECKPOINTS_DIR / "4_deck_subleague_test" / "elves" / "live.pt"
-    if not baseline.exists():
-        pytest.skip("baseline checkpoints not present")
-    assert trunk_hidden_from_deck_checkpoint(str(baseline)) == (128, 128)
     assert TRUNK_HIDDEN == (128, 128), "the default must stay the width every existing league was trained at"
+    net = DeckNetwork(SetTransformer(vocab_size=5, d_model=8, n_heads=2, n_layers=1, dim_feedforward=16),
+                      non_targeting_n_actions=4, trunk_hidden=(24, 40))
+    save_deck_checkpoint(str(tmp_path / "live.pt"), net)
+    assert trunk_hidden_from_deck_checkpoint(str(tmp_path / "live.pt")) == (24, 40)
 
     # A path that does not exist reads as None, so a fresh deck falls back
     # to the configured width.
-    assert trunk_hidden_from_deck_checkpoint(str(CHECKPOINTS_DIR / "nope" / "live.pt")) is None
+    assert trunk_hidden_from_deck_checkpoint(str(tmp_path / "nope" / "live.pt")) is None
 
 
 def test_small_league_inherits_mechanics_instead_of_duplicating_them():

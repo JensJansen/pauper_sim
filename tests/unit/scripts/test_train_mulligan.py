@@ -56,10 +56,10 @@ def test_twin_mode_defaults():
     opts = train_mulligan._resolve_options(_args(opponent_mode="twin"), {})
     assert opts["train_games"] == 1000
     assert opts["bootstrap_name"] == "mulligan_bootstrap"
-    # Derived from --league's own default (4_deck_subleague_test), matching
+    # Derived from --league's own default (small_v2), matching
     # run_training_pipeline.py's create_training_league naming -- not a
     # hardcoded twin name that can drift from what that pipeline maintains.
-    assert opts["twin"] == "4_deck_subleague_test-training"
+    assert opts["twin"] == "small_v2-training"
 
 
 def test_twin_default_follows_an_explicit_league_override():

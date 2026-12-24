@@ -1,19 +1,18 @@
-"""Summarizes checkpoints/<league>/metrics.jsonl -- the per-iteration "ppo" /
-"mulligan" / "mulligan_audit" / "vs_history" (retired check, legacy records) / "primary_vs_primary_round_robin" /
-"primary_vs_training_round_robin" records
-rl.league.league_runner's _run_session appends during every training run.
+"""Summarizes checkpoints/<league>/metrics.jsonl -- the per-iteration "ppo" / "mulligan" records
+rl.league.league_runner's _run_session appends during every training run, and the win-rate records the validation
+checks write ("primary_vs_primary_round_robin" / "primary_vs_training_round_robin", plus legacy "vs_history").
 Plain-text. The verdict statistics live in evaluation/verdicts.py (shared with the in-run
 progress_indicator check), and the history checks' records (strength_history / strength_field per anchor age,
 policy_movement / policy_scale) are read here too, plus a league-wide progress label per cadence tick.
 
 Leads with the per-record sequence (most recent last), then pools:
 
-  - four verdicts -- IMPROVING / FLAT / REGRESSING (linear decline) / PAST
+  - five verdicts -- IMPROVING / FLAT / REGRESSING (linear decline) / PAST
     PEAK (current window below one this run already reached, regardless of
-    overall trend);
+    overall trend) / SATURATED (late win rate at or above verdicts.SATURATED_AT);
   - FLAT is annotated with the minimum effect the sample size could detect;
   - Wilson intervals, which stay inside [0, 1] near saturation;
-  - vs_history labels kept strictly separate: `archive_oldest` is permanently
+  - legacy vs_history labels kept strictly separate: `archive_oldest` is permanently
     snapshot_0 (a ~200-game policy), `active_oldest` tracks a rolling
     ~6,400-game-old self -- never pooled into one "vs its past self" number.
 
@@ -21,7 +20,7 @@ Every field is read with .get so records written before a field existed still
 parse -- metrics.jsonl is append-only across many schema revisions.
 
 Usage: python analysis/eval/report_metrics.py <league_dir> [--window N]
-  e.g. python analysis/eval/report_metrics.py ../checkpoints/4_deck_subleague_test
+  e.g. python analysis/eval/report_metrics.py ../checkpoints/small_v2
 """
 import json
 import sys
@@ -127,7 +126,7 @@ def _scale_lines(rows):
 
 
 def _tick_lines(records):
-    """The league-wide progress label at every cadence tick, re-derived from the records (evaluation.verdicts.assess)."""
+    """The league-wide progress label at every cadence tick, re-derived from the records (evaluation.verdicts.assess_ticks)."""
     ticks = assess_ticks(records)
     if not ticks:
         return []

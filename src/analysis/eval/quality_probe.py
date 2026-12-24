@@ -17,7 +17,6 @@ Modes (the subject's only; the opponent always plays pure greedy):
   nomem     zero GRU state and no previous-action/pointer inputs at every decision
   nohidden  zero GRU state only
   noprev    no previous-action/pointer inputs only
-The review's proposed new mid-game overrides are out of scope here.
 
 Counterfactuals ("life := 1") rerun the same forward with one player's life set to 1 in BOTH life representations (the
 /LIFE_CAP column and the fine /LIFE_FINE_CAP one).
@@ -276,6 +275,7 @@ def play_mirror(subject, opponent, decklist, n_games, seed, horizon=league_runne
 
 
 def chunk_seed(seed, deck, c):
+    # The deck appears twice (mirror games); kept that way so existing runs' seeds stay reproducible.
     return seed * 100003 + zlib.crc32(f"{deck}|{deck}".encode()) % 9973 * 101 + c
 
 

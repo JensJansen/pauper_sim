@@ -223,7 +223,7 @@ def _build_arg_parser():
                          "(flag or --config's own opponent_mode) -- no hardcoded default, since silently "
                          "picking the wrong mode would invalidate the whole run.")
     ap.add_argument("--league", default=None, help="the population being trained (checkpoint dir name). "
-                    "Default 4_deck_subleague_test.")
+                    "Default small_v2.")
     ap.add_argument("--twin", default=None, help="opponent-mode=twin only: the twin league (checkpoint dir "
                     "name), READ ONLY. Default <--league>-training (run_training_pipeline.py's "
                     "create_training_league naming).")
@@ -288,7 +288,7 @@ def _resolve_options(args, cfg):
                          "opponent_mode key)")
     is_twin = opponent_mode == "twin"
 
-    league = resolve("league", "league", "4_deck_subleague_test")
+    league = resolve("league", "league", "small_v2")
     opts = {
         "opponent_mode": opponent_mode,
         "is_twin": is_twin,

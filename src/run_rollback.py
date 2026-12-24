@@ -14,8 +14,8 @@ deleting them, so any snapshot a run ever took is available to restore.
     what has run, not a claim about the weights.
 
 Usage:
-  python run_rollback.py --league 4_deck_subleague_test --deck elves --snapshot 58
-  python run_rollback.py --league 4_deck_subleague_test \\
+  python run_rollback.py --league small_v2 --deck elves --snapshot 58
+  python run_rollback.py --league small_v2 \\
       --set elves=58,rakdos_madness=232,dmir_terror=116 --dry-run
 """
 import argparse
@@ -76,7 +76,7 @@ def rollback_deck(league_dir, deck, snapshot_id, deck_ctx, force=False, dry_run=
 def main():
     p = argparse.ArgumentParser(description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--league", default="4_deck_subleague_test")
+    p.add_argument("--league", default="small_v2")
     p.add_argument("--deck", help="single deck to roll back (with --snapshot)")
     p.add_argument("--snapshot", type=int, help="snapshot id for --deck")
     p.add_argument("--set", dest="pairs",

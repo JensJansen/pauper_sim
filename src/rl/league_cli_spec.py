@@ -100,7 +100,7 @@ def build_arg_parser(description=None):
                               "top-level \"extends\": \"baseline_settings.json\" -- see training_configs/small_league.json.")
     parser.add_argument("--league-config", type=str, default=None, metavar="PATH",
                          help="JSON describing one league (league_name, roster, total_games) -- see "
-                              "training_configs/league_*.json. Drives automatic batch sizing whenever "
+                              "training_configs/small_league.json. Drives automatic batch sizing whenever "
                               "--n-iterations is not given. May itself \"extend\" a run-mechanics config (see "
                               "--run-config) so both flags can point at the same self-sufficient file. A config's "
                               "own create_training_league field, if present, is read by "
