@@ -16,9 +16,10 @@ and `tests/component/action_space/PLAN.md`.
 
 ## 1. Where things stand
 
-- **Engine:** `22ba55f`. The per-card oracle-conformance suite found deviations D-01 to D-71. Each is fixed or
+- **Engine:** `b7f26e0`. The per-card oracle-conformance suite found deviations D-01 to D-71. Each is fixed or
   authorized, except D-50, which the memory experiment settles (section 4, item 2). D-73 is the id the game-end
-  simplification got on 2026-12-24 (authorized 2026-11-16). D-72, in this repo's encoder, and D-74, in the engine's
+  simplification got on 2026-12-24 (authorized 2026-11-16); the engine's other authorized simplifications got D-75
+  to D-82 the same day. D-72, in this repo's encoder, and D-74, in the engine's
   combat damage, are unauthorized deviations (section 4). Every kind is listed in `engine/tests/oracle/REPORT.md`.
 - **Scope:** the 4-deck small league (`training_configs/small_league.json`: rakdos_madness, dmir_terror, elves,
   mono_red_rally). Expand to more decks only once an improvement is proven on four (owner, 2026-12-23).

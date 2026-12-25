@@ -867,7 +867,10 @@ JSON file (wired only through `--matchup` mode) — the replay viewer's input.
   at an explicit sub-boundary, then runs cleanup, so mana floated during
   the forced hand-size discard is charged correctly. `in_cleanup` is the
   only thing distinguishing the end step from cleanup (they share
-  `Phase.END`); mana abilities are illegal for the whole cleanup portion.
+  `Phase.END`), but nothing in the engine reads it now: mana abilities are
+  illegal for the whole cleanup portion because speculative floating is legal
+  only in the active player's own main phase and no payment is open there
+  (D-75, an owner-authorized simplification).
 
   Charged to the winner only (`refund_on_loss=True`) — charging both bands
   would reward losing passively over losing while trying. Implemented as a
