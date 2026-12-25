@@ -16,11 +16,12 @@ and `tests/component/action_space/PLAN.md`.
 
 ## 1. Where things stand
 
-- **Engine:** `b7f26e0`. The per-card oracle-conformance suite found deviations D-01 to D-71. Each is fixed or
+- **Engine:** `805b743`. The per-card oracle-conformance suite found deviations D-01 to D-71. Each is fixed or
   authorized, except D-50, which the memory experiment settles (section 4, item 2). D-73 is the id the game-end
   simplification got on 2026-12-24 (authorized 2026-11-16); the engine's other authorized simplifications got D-75
-  to D-82 the same day. D-72, in this repo's encoder, and D-74, in the engine's
-  combat damage, are unauthorized deviations (section 4). Every kind is listed in `engine/tests/oracle/REPORT.md`.
+  to D-82 the same day. D-72, in this repo's encoder, D-74, in the engine's combat damage, D-78, Rooftop Percher's
+  life gain, and D-82, Saruli Caretaker left out of affordability (both ruled unauthorized the same day), are
+  unauthorized deviations (section 4). Every kind is listed in `engine/tests/oracle/REPORT.md`.
 - **Scope:** the 4-deck small league (`training_configs/small_league.json`: rakdos_madness, dmir_terror, elves,
   mono_red_rally). Expand to more decks only once an improvement is proven on four (owner, 2026-12-23).
 - **Recipe:** v2 (`training_configs/small_v2.json`). The learning rate falls linearly from 2e-4 to 2e-5 over the run
@@ -148,6 +149,15 @@ baselines must play the same game. They are listed in `engine/tests/oracle/REPOR
   simultaneous event (510.2, 702.15b), so a lifelink blocker's gain from the same step can come after the defender
   has already lost. `dmir_terror`'s Unexpected Fangs reaches it, so the baseline runs play with it. Its test fails by
   design, and `combat_damage_step` carries its comment.
+- **D-78:** Rooftop Percher's enters trigger gains its 3 life even when every card it targeted has left the
+  graveyard, where 608.2b has the ability not resolve, so no life. Authorized 2026-07-29; the owner ruled it a rules
+  violation on 2026-12-24. `monster_tron` only, so no four-deck game reaches it. Its test fails by design, and
+  `rooftop_percher_etb` carries its comment.
+- **D-82:** Saruli Caretaker is never counted as mana when the engine judges whether a cost is payable, so a spell
+  castable only through it is not offered. Authorized 2026-08-17; the owner ruled it a strict failure on 2026-12-24.
+  **Extremely high risk: fix it with extreme caution** (owner), since that exclusion is what keeps the supply count
+  from overcounting, and an overcount strands a payment the engine cannot rewind. `spy_combo` only, so no four-deck
+  game reaches it. Its test fails by design, and `game/mana.py::source_mana_units` carries its comment.
 - **Not one:** Delver of Secrets' reveal choice was made without seeing the top card (`mono_blue_terror`). No active
   agent plays that deck, so the fix staled nothing: an ordinary bug, fixed 2026-12-24. No four-deck game reaches it,
   so the baseline runs play exactly as before.
