@@ -1,0 +1,80 @@
+{
+  "run": "small_v2_b",
+  "config": "training_configs/small_v2_b.json",
+  "trained": {
+    "start": "2026-12-25T00:55:41",
+    "end": "2026-12-25T09:31:15"
+  },
+  "commits_at_launch": {
+    "main": "e642fdd",
+    "engine": "109005e"
+  },
+  "games_per_snapshot": 192,
+  "note": "Each file is a snapshot as the league wrote it: the deck net and its mulligan net. games_per_deck = (id + 1) * games_per_snapshot. The final snapshot is the run's last (its progress.json: 49,920).",
+  "snapshots": [
+    {
+      "deck": "dmir_terror",
+      "id": 104,
+      "games_per_deck": 20160,
+      "label": "~20k",
+      "file": "dmir_terror/snapshot_104.pt",
+      "sha256": "d9e125896f45bbdce310a54dd34cddcccba6b083f1b09388224a17b3fcdfb1f3"
+    },
+    {
+      "deck": "dmir_terror",
+      "id": 259,
+      "games_per_deck": 49920,
+      "label": "final",
+      "file": "dmir_terror/snapshot_259.pt",
+      "sha256": "fbeee8fad6505c7a8e9ce123f36300430cb4241a56ee1c3caa855210ea6ef360"
+    },
+    {
+      "deck": "elves",
+      "id": 104,
+      "games_per_deck": 20160,
+      "label": "~20k",
+      "file": "elves/snapshot_104.pt",
+      "sha256": "2d2260ed9922a298db47bbffcb3086ad12dc17afc97ccebbfbe7f52597813208"
+    },
+    {
+      "deck": "elves",
+      "id": 259,
+      "games_per_deck": 49920,
+      "label": "final",
+      "file": "elves/snapshot_259.pt",
+      "sha256": "8ce461527cacf4651f52f03556b0272b5f2594c2f9e08e8f4fe2946cf1a46058"
+    },
+    {
+      "deck": "mono_red_rally",
+      "id": 104,
+      "games_per_deck": 20160,
+      "label": "~20k",
+      "file": "mono_red_rally/snapshot_104.pt",
+      "sha256": "123e1c8dd5f31fd3cee57752b36b3368366622216cb24c2e0e859aa1bf851151"
+    },
+    {
+      "deck": "mono_red_rally",
+      "id": 259,
+      "games_per_deck": 49920,
+      "label": "final",
+      "file": "mono_red_rally/snapshot_259.pt",
+      "sha256": "7665719e3ff0ac58d951d2a096100ada6ed809bf7f014c3e5d799bd6b17892a2"
+    },
+    {
+      "deck": "rakdos_madness",
+      "id": 104,
+      "games_per_deck": 20160,
+      "label": "~20k",
+      "file": "rakdos_madness/snapshot_104.pt",
+      "sha256": "39d4c96662ed0ea2a06e2f3db6c4cef8c0627ae3a1a84375091368493646b84f"
+    },
+    {
+      "deck": "rakdos_madness",
+      "id": 259,
+      "games_per_deck": 49920,
+      "label": "final",
+      "file": "rakdos_madness/snapshot_259.pt",
+      "sha256": "2947cc48f6604def1de7a4f5716d3813556a7747494a42d8d673a851516a9adc"
+    }
+  ]
+}

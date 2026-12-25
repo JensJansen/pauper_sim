@@ -222,8 +222,8 @@ src/
                            own section below.
 
 data/                      Decklists (*.txt) + league_decks.json roster, probe_states/small_league/
-                           (the policy-movement check's fixed mid-game decisions; none at the
-                           moment: recorded again before the next training run).
+                           (the policy-movement check's fixed mid-game decisions, recorded on
+                           2026-12-24 from the retrained `small_probe_seed`).
 docs/                      PLAN.md: where things stand, the open decisions and work, and the ledger
                            of settled ideas.
 training_configs/          Run-mechanics + league-identity JSON configs: `baseline_settings.json` (run
@@ -231,6 +231,9 @@ training_configs/          Run-mechanics + league-identity JSON configs: `baseli
                            `small_v2.json` (the default recipe), `small_probe_seed.json` (the throwaway
                            run that seeds the probe suite).
 checkpoints/               Trained weights (gitignored; see below) + vocab.json (tracked).
+reference_agents/          Frozen agents, tracked: `<run>_<date>/<deck>/snapshot_<id>.pt` (each the deck
+                           net with its mulligan net) and a MANIFEST.json of ages and sha256 hashes.
+                           The baselines later arms are read against (docs/PLAN.md section 1).
 logs/                      Game event logs from --log runs (gitignored).
 ```
 

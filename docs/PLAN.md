@@ -16,8 +16,8 @@ and `tests/component/action_space/PLAN.md`.
 
 ## 1. Where things stand
 
-- **Engine:** `109005e`. The per-card oracle-conformance suite found deviations D-01 to D-71. Each is fixed or
-  authorized, except D-50, which the memory experiment settles (section 4, item 2). D-73 is the id the game-end
+- **Engine:** `190c5c5`. The per-card oracle-conformance suite found deviations D-01 to D-71. Each is fixed or
+  authorized, except D-50, which the memory experiment settles (section 4, the memory record). D-73 is the id the game-end
   simplification got on 2026-12-24 (authorized 2026-11-16); the engine's other authorized simplifications got D-75
   to D-82 the same day (D-79 since retired: the owner ruled it no deviation; D-80 widened to the whole damage-split
   model, authorized for now). D-72, in this repo's encoder, D-74, in the engine's combat damage, D-78, Rooftop Percher's
@@ -31,18 +31,24 @@ and `tests/component/action_space/PLAN.md`.
 - **Probe suite:** `data/probe_states/small_league`, recorded again on 2026-12-24 from the retrained
   `small_probe_seed` (since moved to `archive/checkpoints/`). The 2026-12-23 suite stopped loading when every table
   gained a `Choose: Undercity` row (D-59), and was deleted with the agents it was recorded from.
-- **Training restarted** on 2026-12-24. It was stopped on 2026-12-23, at about 1,200 games per deck of `small_v2`,
-  for the engine fixes from D-47 on and the cleanup. Those changed the card feature widths (to 295, 56 and 351), and
-  the deck networks now also read who holds the initiative and where each dungeon marker is (20 more scalars, owner,
-  2026-12-24), so that run's checkpoints were void and are deleted. The restart was held the same day for D-63 to
-  D-70 (engine `4a0fa73`), which changed every action table (a "Find nothing (search)" row) and the card feature
-  widths again, to 296, 56 and 352. The restart: retrain `small_probe_seed`, record
-  the probe suite again, then train `small_v2` and a second run, `small_v2_b`, from scratch, one after the other,
-  each to 49,920 games per deck (520 iterations of 96, the config's `total_games`), about 10 to 11 hours each. The
-  owner capped them at 50k and asked for two (2026-12-24): identical runs differ by 4 to 5 points (section 2), and the
-  v2 recipe still gains past 50k (the 100k run beat two 50k runs 57.5%, R11 F13), so every later arm is read against
-  both at matched ages. After each come the quality probes at snapshot ids 26, 52, 104, 208 and 259 and on the live
-  net, and policy movement.
+- **Baselines:** `small_v2` and `small_v2_b`, the v2 recipe from scratch, one after the other on 2026-12-24 and 25,
+  each to 49,920 games per deck (520 iterations of 96, about 9 hours each). The owner capped them at 50k and asked
+  for two: identical runs differ by 4 to 5 points (section 2), and the v2 recipe still gains past 50k (the 100k run
+  beat two 50k runs 57.5%, R11 F13), so every later arm is read against both at matched ages. They play the same
+  game: their engines, `c733cc2` and `109005e`, differ only in comments, and the harness only in comments and
+  Delver of Secrets' reveal choice, which no four-deck game reaches. Frozen in `reference_agents/small_v2_2026-12-25/`
+  and `reference_agents/small_v2_b_2026-12-25/`: each deck's snapshot 104 (20,160 games) and its final one, 259,
+  with a MANIFEST.json of ages and sha256 hashes. Their other snapshots stay in `checkpoints/` (gitignored).
+  - **Their own gap:** `small_v2` scores 48.8% [47.2, 50.4] against `small_v2_b` at ids 257 to 259 (3,600 mirror
+    games; per deck 47.1% to 52.2%), so N, the memory rule's noise term, is 1.2 points: under 5, so the bar stays
+    at 55%.
+  - **Quality probes against the old engine's v2 agents** at the ages both have (R12 3.8, 5k to 40k): the critic's
+    response to the opponent's life is 4 to 41 times the old one (median 15), already at 5k: the fine life columns.
+    Unlike the old one it doesn't grow with age: from 10k to 50k it falls in `dmir_terror` and `elves` in both runs.
+    The policy still barely reads life: the attack response is at most 0.05, and about 0.01 by 40k (old: 0.001 to
+    0.003). Blocking is as before (`dmir_terror` 18 to 23% of attackers from 10k on, `elves` 32 to 50%), free lethal
+    is taken in at least 93% of chances from 10k on, and `mono_red_rally`'s mirror games stay at about 9.5 turns,
+    where the old ones lengthened to 13.2 by 40k.
 
 ## 2. How to read an experiment
 
@@ -74,11 +80,7 @@ What the runs so far have shown about measurement:
 
 ## 4. Open work, in order
 
-1. **Freeze the baseline** once both runs finish. Save a `reference_agents/<run>_<date>/` set for each of `small_v2`
-   and `small_v2_b`: a snapshot near 20k games per deck and the final one, with a MANIFEST.json of ages and sha256 hashes. It's the fixed yardstick later
-   arms are read against. Compare its quality probes with the old engine's v2 agents at the ages both have (R12 3.8:
-   5k to 40k).
-2. **Memory: a public record of the whole game** (owner, 2026-12-24). Today the agent remembers only what its GRU
+1. **Memory: a public record of the whole game** (owner, 2026-12-24). Today the agent remembers only what its GRU
    keeps: 128 numbers, stepped at its own real decisions, so not at all on more than half of the opponent's turns.
    - The engine keeps a public record per player: casts and activations with targets, modes and X, triggers,
      resolutions, counters, zone moves, draws, reveals, looks, attacks, blocks, damage, life, mulligans, shuffles.
@@ -105,7 +107,7 @@ What the runs so far have shown about measurement:
    - **Rule, registered 2026-12-24 before any result** (owner: a gain above the noise, about 5 points, is a pass):
      - S is the pooled mirror score of the memory arm against the baselines at 50k: `compare_arms.py` over the four
        arm-by-baseline pairings, snapshot ids 257 to 259, 300 games each (3,600 games per pairing, 14,400 pooled).
-     - N is the baselines' own gap from 50% when `small_v2` plays `small_v2_b` the same way.
+     - N is the baselines' own gap from 50% when `small_v2` plays `small_v2_b` the same way (section 1: 1.2 points).
      - **Pass:** S at least 55% (50% plus N, if N is over 5 points), all four pairings above 50%, and at least 3 of 4
        decks above 50%.
      - A pass is credited to the record only if the memory probes decode what only the record holds better from the
@@ -114,29 +116,18 @@ What the runs so far have shown about measurement:
      - Anything else is a fail. Item 3 builds on the record either way.
      - Reported, not ruled on: the same reading at 20k (ids 102 to 104), and the quality probes.
    - Built in the main checkout (owner, 2026-12-24: no worktrees where avoidable), on a branch `memory-record` in both
-     repos, once both baselines and P4 have run: it changes the engine and the network those runs import. A GRU
-     reading the record is the fallback, only if attention trains badly: recurrent recall fades past about 250 steps
-     (Ni et al. 2023).
-3. **The opponent's hand as an auxiliary target** (owner, 2026-12-24: the experiment after item 2). A head predicts
-   the opponent's hand from the record; the true hand is a training label only, never an input.
-4. **P4, exploitability** (D14, owner, 2026-12-24: run it on the new baseline; it runs first, once both baseline runs
-   finish, before the memory arm's runs). For each deck, a learner starts from the main agent's weights and trains 10k
-   to 20k games against the frozen main agents only. Its score against them, minus the frozen agent's own score in the
-   same matchups (50% in the mirror), is that deck's exploitability.
-   - Built 2026-12-24: `run_best_response.py --exploit` trains the learner (the mirror's frozen agent is the one
-     snapshot in its pool; its ages are kept outside it), and `check_best_response.py --exploit` reads it.
-   - The run: `small_v2`'s final agents, 19,968 games per deck at a flat 2e-4 (the decay ended at 2e-5, so a resumed
-     optimizer would barely move), ages every 2,496 games, each read with 300 games per frozen opponent. About 4 hours.
-     Queued in `logs/p4_2026-12-25/run_p4.ps1`, which waits for the restart queue's `finished` line.
-   - Exploiters as league members: skipped for now (owner, 2026-12-24).
-5. **P5, explicit decision context.** Add a one-hot of the pending decision's kind to the scalars, and a token flag for
+     repos, from 2026-12-25, after both baselines and P4. A GRU reading the record is the fallback, only if attention
+     trains badly: recurrent recall fades past about 250 steps (Ni et al. 2023).
+2. **The opponent's hand as an auxiliary target** (owner, 2026-12-24: the experiment after the memory record). A head
+   predicts the opponent's hand from the record; the true hand is a training label only, never an input.
+3. **P5, explicit decision context.** Add a one-hot of the pending decision's kind to the scalars, and a token flag for
    the object it concerns. The agents currently infer the decision from their previous action: removing it drops
    `dmir_terror` to 4.3% (R12 G5).
    - Cost: about a day of work plus pin sign-off; about 15 hours to test.
-6. **P7, throughput.** Batch inference across interleaved games and build observations incrementally. The agent's
+4. **P7, throughput.** Batch inference across interleaved games and build observations incrementally. The agent's
    decision step takes 95% of game time (R11 F6).
    - Cost: 2 to 4 days of work. Estimated 1.5 to 2 times faster, which makes every other item cheaper.
-7. **P6, search headroom pilot.** A value-guided search needs a critic that reads life, which P1 gave it.
+5. **P6, search headroom pilot.** A value-guided search needs a critic that reads life, which P1 gave it.
    - Cost: 3 to 5 days of work; about 7 hours for 200 games.
 
 **Unauthorized deviations** (owner's definition, 2026-12-24, in CLAUDE.md): known and highly unimpactful, but fixing
@@ -190,6 +181,7 @@ baselines must play the same game. They are listed in `engine/tests/oracle/REPOR
 |---|---|---|
 | Overlapped collection: workers collect the next round on weights one update old (`overlap_collect`) | Not harmful (+0.10 points [-1.05, +1.25]) and 24% faster. Adopted. | OA |
 | Best response for elves: a fresh agent trained against the frozen field | Ties the league agent against the field (47.6% against 47.8%). Its +4 points head-to-head are mirror specialization. The other decks were not run (owner's stop rule). | TP 2.1 |
+| P4, exploitability (D14): from each deck's final `small_v2` agent, a learner trained 19,968 games against the frozen agents, its own mirror included, at a flat 2e-4, read at 8 ages with 300 games per frozen opponent | No exploit found. Pooled over the 8 ages, `rakdos_madness`'s learner scored 38.7% against the other three decks (the frozen agent 43.2%) and 47.9% head-to-head, an exploitability of -3.9 points; `dmir_terror`'s scored 38.1% (the frozen agent 38.1%) and 49.8%, -0.1 points. Whether the learning rate, ten times the decay's end, is what weakened the `rakdos_madness` learner is untested. `elves` and `mono_red_rally` were not run (owner's rule, 2026-12-25: skip P4 if `dmir_terror` shows no progress). Exploiters as league members were skipped (owner, 2026-12-24). | `logs/p4_2026-12-25/` (local); tooling da15863 |
 | Learning-rate decay | From scratch, 55.9% against a control at 25k and 57.8% at 50k (one seed each). As a branch from 100k, a lead (53.2%) that a second branch did not confirm (50.4%). Kept, inside v2. | TP 2.3a; R11 O1, F10 |
 | The v2 recipe: decay, gamma 1 with lambda 0.97, 96 games per iteration | 54.9% against the baseline recipe at 20k and 56.7% at 50k; still gaining to 100k (57.5% against the 50k v2 runs). It's the default. Which of the three changes carries the gain is unknown. | R11 F11–F13 |
 | Chunked PPO update | Memory bounded at a 1.6 GB peak, no loss of strength (53.3% and 53.8% at 20k). Adopted. | R11 F9 |
@@ -211,5 +203,5 @@ baselines must play the same game. They are listed in `engine/tests/oracle/REPOR
 | Curricula that start from altered states, such as low life | Excluded: they would change game behavior (rules mandate), and the engine can't start mid-game. | R12 6 |
 | Merging identical mana-payment choices | Excluded by the owner's 2026-11-18 ruling: payment choices stay with the agent. | R12 6 |
 | Sac-cost fizzle crash (engine) | Fixed 2026-11-13. The sacrifice is chosen after the mana is paid, and tapping Lotus Petal or a Treasure that was the spell's only fodder left nothing to sacrifice. Such a tap, or a cast payable only that way, is now refused. The forensic dump added to find it was removed on 2026-12-23. | engine `docs/SAC_FIZZLE_HYPOTHESES.md` |
-| Oracle conformance (engine) | 141 cards checked against Scryfall's oracle text; deviations D-01 to D-71 fixed or authorized, except D-50 (section 4, item 2). The authorized ones stay recorded in `engine/tests/oracle/REPORT.md`. | engine `tests/oracle/` |
+| Oracle conformance (engine) | 141 cards checked against Scryfall's oracle text; deviations D-01 to D-71 fixed or authorized, except D-50 (section 4, the memory record). The authorized ones stay recorded in `engine/tests/oracle/REPORT.md`. | engine `tests/oracle/` |
 | The 2026-08 code cull, the agent-pipeline test plan, the engine split | Done. The test plan's owner decisions are in `tests/component/agent_pipeline/README.md`. | CL |

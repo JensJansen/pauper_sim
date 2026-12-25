@@ -10,7 +10,7 @@ only: the other decks never update, so every opponent is a frozen final net. Sam
              it is kept (the config's cadence), so strength-vs-age against the frozen field can be read afterwards. It
              trains at the config's flat ppo.lr: the v2 recipe's lr decay lives in run_lr_decay.py and is not applied
              here.
-  --exploit  P4's exploitability measurement (docs/PLAN.md section 4, item 4). Every deck is copied, and the learner
+  --exploit  P4's exploitability measurement (docs/PLAN.md, section 5). Every deck is copied, and the learner
              starts as the source's own DECK agent: its weights, Adam state and games trained, so the entropy and
              batch-size schedules carry on where it stopped. Only the learning rate is reset, to a flat --lr through
              run_lr_decay.install: a resumed Adam keeps its saved rate, which a decayed run ends near 2e-5. Its mirror
