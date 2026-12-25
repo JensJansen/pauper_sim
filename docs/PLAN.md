@@ -16,10 +16,11 @@ and `tests/component/action_space/PLAN.md`.
 
 ## 1. Where things stand
 
-- **Engine:** `805b743`. The per-card oracle-conformance suite found deviations D-01 to D-71. Each is fixed or
+- **Engine:** `109005e`. The per-card oracle-conformance suite found deviations D-01 to D-71. Each is fixed or
   authorized, except D-50, which the memory experiment settles (section 4, item 2). D-73 is the id the game-end
   simplification got on 2026-12-24 (authorized 2026-11-16); the engine's other authorized simplifications got D-75
-  to D-82 the same day. D-72, in this repo's encoder, D-74, in the engine's combat damage, D-78, Rooftop Percher's
+  to D-82 the same day (D-79 since retired: the owner ruled it no deviation; D-80 widened to the whole damage-split
+  model, authorized for now). D-72, in this repo's encoder, D-74, in the engine's combat damage, D-78, Rooftop Percher's
   life gain, and D-82, Saruli Caretaker left out of affordability (both ruled unauthorized the same day), are
   unauthorized deviations (section 4). Every kind is listed in `engine/tests/oracle/REPORT.md`.
 - **Scope:** the 4-deck small league (`training_configs/small_league.json`: rakdos_madness, dmir_terror, elves,
