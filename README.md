@@ -238,8 +238,11 @@ src/
 data/                      Decklists (*.txt) + league_decks.json roster, probe_states/small_league/
                            (the policy-movement check's fixed mid-game decisions, recorded on
                            2026-12-24 from the retrained `small_probe_seed`).
-docs/                      PLAN.md: where things stand, the open decisions and work, and the ledger
-                           of settled ideas.
+docs/                      STATUS.md: where things stand and what is running. ROADMAP.md: the open
+                           work in order, the open decisions and the deviation batch. METHODOLOGY.md:
+                           how an experiment is set up and read. experiments/: one record per
+                           experiment. LEDGER.md: everything already tried, one line each. PLAN.md
+                           maps the old plan's sections to these.
 training_configs/          Run-mechanics + league-identity JSON configs: `baseline_settings.json` (run
                            mechanics), `small_league.json` (the 4-deck league, baseline recipe),
                            `small_v2.json` (the default recipe) and `small_v2_b.json` (its second run),
