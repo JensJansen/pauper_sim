@@ -28,7 +28,11 @@ and `tests/component/action_space/PLAN.md`.
   classed by the coordinator for the owner's review, are D-88 (one combat damage step for first strike), D-89
   (Lead the Stampede's and Ancient Stirrings' hand moves) and D-93 (the Undercity's Throne losing a revealed copy of
   the creature it puts onto the battlefield). D-92, found by the branch's review and older than it, is
-  open for the owner's ruling: cascade can't cast a prototype card prototyped (`monster_tron` only). Every kind is listed in `engine/tests/oracle/REPORT.md`.
+  open for the owner's ruling: cascade can't cast a prototype card prototyped (`monster_tron` only). So is D-94, found
+  by the same review: since D-85, a bestowed Nyxborn Hydra whose host a resolving spell destroys becomes a creature
+  only at the next state-based check (`elves`; the order of events only). The owner, 2026-12-26: none of D-88, D-89,
+  D-92, D-93 and D-94 is fixed now, so long as each stays clearly recorded for later work; the REPORT's row of each
+  gives a proposed fix. Every kind is listed in `engine/tests/oracle/REPORT.md`.
 - **Scope:** the 4-deck small league (`training_configs/small_league.json`: rakdos_madness, dmir_terror, elves,
   mono_red_rally). Expand to more decks only once an improvement is proven on four (owner, 2026-12-23).
 - **Recipe:** v2 (`training_configs/small_v2.json`). The learning rate falls linearly from 2e-4 to 2e-5 over the run
@@ -232,6 +236,9 @@ baselines must play the same game. They are listed in `engine/tests/oracle/REPOR
   Avenging Hunter takes the initiative, so the baseline runs play with it, in long games only. Found 2026-12-26 by a
   long-game run of the record suite's checks and classed the same way. Its test fails by design, and
   `undercity.py::_finish_throne` carries its comment.
+- **The owner on D-88, D-89 and D-93** (2026-12-26): not fixed now, kept on record for later work, with the batch. Fix
+  D-72 with D-89 (both Lead the Stampede) and D-74 with D-88 (both `combat_damage_step`); D-88 is the largest, since
+  its added priority window likely needs a new step in the agents' phase input.
 - **Not one:** Delver of Secrets' reveal choice was made without seeing the top card (`mono_blue_terror`). No active
   agent plays that deck, so the fix staled nothing: an ordinary bug, fixed 2026-12-24. No four-deck game reaches it,
   so the baseline runs play exactly as before.
