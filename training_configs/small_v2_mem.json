@@ -1,0 +1,8 @@
+{
+  "_note": "The memory arm's first run (docs/PLAN.md section 4, the agent-memory experiment): small_v2.json exactly (league roster, schedule, ppo, total_games 49920, the inherited twin setting; unseeded, like the baselines), plus one encoder key: memory true, the reader of the whole-game public record (rl.model.arch.SetTransformer, memory=True; the tokenizer is rl.model.record_tokens). memory_events (512, the window in events) and memory_kinds (every record kind but pass and phase) stay at their defaults, so a later change is one key in the encoder object. A memory checkpoint carries its memory settings and the record's schema hash as buffers: loaders read them back, and a checkpoint built against a different record vocabulary refuses to load. Launch it as the baselines were (python analysis/eval/run_lr_decay.py --config ../training_configs/small_v2_mem.json --lr-start 2e-4 --lr-end 2e-5 --decay-games 49920), in two parts, the gate's and the rest's (owner, 2026-12-25): --lean 56 first, then --lean 464 if the gate passes (the split: coordinator, 2026-12-26, under the owner's delegation). The gate reads the first part's iterations 0-51, the 5k-game health gate's age; the part runs 56 because the mulligan nets step every MULLIGAN_UPDATE_EVERY = 8 iterations of a session and on its last, so a first part whose length is a multiple of 8 keeps their updates where one 520-iteration session has them. The lr, batch-size and entropy schedules and the snapshot cadence key on cumulative games, and the optimizer state is saved, so the two parts train as one 520-iteration run (up to the unseeded RNG).",
+  "extends": "small_v2.json",
+  "league_name": "small_v2_mem",
+  "encoder": {
+    "memory": true
+  }
+}

@@ -21,8 +21,27 @@ parse -- metrics.jsonl is append-only across many schema revisions.
 
 Usage: python analysis/eval/report_metrics.py <league_dir> [--window N]
   e.g. python analysis/eval/report_metrics.py ../checkpoints/small_v2
+
+--timing reads a training run's console log instead (metrics.jsonl has no timing field): the mean wall time of a
+training iteration, from league_runner's "iter N: done at ..., took Xms ..." lines whose N (session-local) is in
+--iterations (default 0-51: the 5k-game health gate's age, 52 x 96 = 4,992 games a deck; a log of several
+sessions contributes each session's). With --baseline-logs it also prints the baselines' mean, TIMING_STOP times it
+(the gate's stop, docs/PLAN.md section 4 item 1) and the log's ratio to it:
+  python analysis/eval/report_metrics.py --timing ../logs/memory_2026-12-25/train_small_v2_mem_gate.log
+      --baseline-logs ../logs/restart_2026-12-24/train_small_v2.log ../logs/restart_2026-12-24/train_small_v2_b.log
+(the baselines: 62.8 s and 61.8 s over iterations 0-51, so the stop is 1.5 x 62.27 = 93.4 s, from the unrounded mean).
+
+--gate reads the 5k-game health gate's metrics (docs/PLAN.md section 2) from <league_dir>/metrics.jsonl, over the PPO
+rows taken before --gate-games games a deck (default 4,992: v2's iterations 0-51, whatever the sessions), pooled over
+the decks: KL is the mean approx_kl_mean of every update, explained variance the mean over the window's last 768
+games a deck (v2's iterations 44-51: the value at about 5k, where the critic has learned), and a NaN row is any record
+of the window with a NaN value. Per deck is printed too, not ruled on (the baselines' own mono_red_rally explained
+variance is 0.65 to 0.69 there). The unit fractions are unit_health.py's; the iteration time is --timing's:
+  python analysis/eval/report_metrics.py ../checkpoints/small_v2_mem --gate
 """
+import argparse
 import json
+import re
 import sys
 from collections import defaultdict
 from pathlib import Path
@@ -34,6 +53,10 @@ from evaluation.verdicts import (  # noqa: F401 -- shared with the in-run progre
 )
 
 TREND_WINDOW = 24  # per-record values shown; older ones are pooled into "early"
+TIMING_STOP = 1.5  # an arm's iteration past this many times the baselines' waits for the owner (the gate's timing)
+GATE_GAMES, GATE_EV_GAMES = 4992, 768  # the health gate's age and its explained-variance tail, games a deck
+GATE_KL, GATE_EV = 0.010, 0.69  # mean KL per update at most, explained variance at least (docs/PLAN.md section 2)
+_ITER_DONE = re.compile(r"iter (\d+): done .*?took ([\d,]+)ms")
 
 
 def load(path):
@@ -190,17 +213,86 @@ def report(records, window=TREND_WINDOW):
     return lines
 
 
-def main():
-    args = list(sys.argv[1:])
-    window = TREND_WINDOW
-    if "--window" in args:
-        i = args.index("--window")
-        window = int(args[i + 1])
-        del args[i:i + 2]
-    if len(args) != 1:
-        print("usage: python analysis/eval/report_metrics.py <league_dir> [--window N]")
-        raise SystemExit(1)
-    report(load(f"{args[0]}/metrics.jsonl"), window=window)
+def iteration_ms(path, first, last):
+    """Wall times (ms) of the "iter N: done ... took Xms" lines of a training log with first <= N <= last, in order."""
+    with open(path, encoding="utf-8", errors="replace") as f:
+        hits = (_ITER_DONE.search(line) for line in f)
+        return [int(m.group(2).replace(",", "")) for m in hits if m and first <= int(m.group(1)) <= last]
+
+
+def timing_lines(log, baseline_logs=(), iterations=(0, 51)):
+    """The --timing report (module docstring) as printed lines (also prints them)."""
+    def row(path):
+        ms = iteration_ms(path, *iterations)
+        if not ms:
+            raise SystemExit(f"{path}: no 'iter N: done ... took Xms' line with N in {iterations[0]}-{iterations[1]}")
+        mean = sum(ms) / len(ms) / 1000
+        lines.append(f"  {Path(path).name:<40} {len(ms):4d} iterations, mean {mean:6.1f} s")
+        return mean
+
+    lines = [f"=== iteration wall time, iterations {iterations[0]}-{iterations[1]} ==="]
+    mean = row(log)
+    if baseline_logs:
+        lines.append("  baselines:")
+        ref = sum(row(p) for p in baseline_logs) / len(baseline_logs)
+        stop = TIMING_STOP * ref
+        lines.append(f"  baselines' mean {ref:.2f} s, stop at {TIMING_STOP} x {ref:.2f} = {stop:.1f} s; this log "
+                     f"{mean / ref:.2f} x -> {'PAST THE STOP' if mean > stop else 'under the stop'}")
+    for line in lines:
+        print(line)
+    return lines
+
+
+def _has_nan(record):
+    return any(isinstance(v, float) and v != v for v in record.values())
+
+
+def gate_lines(records, games=GATE_GAMES, ev_games=GATE_EV_GAMES):
+    """The --gate report (module docstring) as printed lines (also prints them)."""
+    window = [r for r in records if r.get("cumulative_games", 0) < games]
+    ppo = [r for r in window if r.get("kind") == "ppo"]
+    if not ppo:
+        raise SystemExit(f"no ppo record before {games} games a deck")
+
+    def row(name, rs):
+        kl = sum(r["approx_kl_mean"] for r in rs) / len(rs)
+        tail = [r["explained_variance"] for r in rs if r["cumulative_games"] >= games - ev_games]
+        ev = sum(tail) / len(tail) if tail else float("nan")
+        lines.append(f"  {name:<16} {len(rs):4d} updates  KL {kl:.4f}  EV {ev:.3f}")
+        return kl, ev
+
+    lines = [f"=== health gate: the ppo records before {games} games a deck (EV over the last {ev_games}) ==="]
+    for deck in sorted({r["deck"] for r in ppo}):
+        row(deck, [r for r in ppo if r["deck"] == deck])
+    kl, ev = row("pooled", ppo)
+    nan = sum(map(_has_nan, window))
+    verdict = {"KL": kl <= GATE_KL, "EV": ev >= GATE_EV, "NaN": nan == 0}
+    lines.append(f"  pooled: KL {kl:.4f} (at most {GATE_KL}), EV {ev:.3f} (at least {GATE_EV}), NaN rows {nan} -> "
+                 + ", ".join(f"{k} {'pass' if ok else 'FAIL'}" for k, ok in verdict.items()))
+    for line in lines:
+        print(line)
+    return lines
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("league_dir", nargs="?")
+    ap.add_argument("--window", type=int, default=TREND_WINDOW)
+    ap.add_argument("--timing", metavar="LOG", help="a training run's console log: report its iteration times")
+    ap.add_argument("--baseline-logs", nargs="+", default=[], metavar="LOG")
+    ap.add_argument("--iterations", default="0-51", help="FIRST-LAST, inclusive (default 0-51)")
+    ap.add_argument("--gate", action="store_true", help="the health gate's KL, explained variance and NaN reads")
+    ap.add_argument("--gate-games", type=int, default=GATE_GAMES)
+    args = ap.parse_args(argv)
+    if args.gate and args.league_dir:
+        gate_lines(load(f"{args.league_dir}/metrics.jsonl"), args.gate_games)
+    elif args.timing:
+        first, last = (int(x) for x in args.iterations.split("-"))
+        timing_lines(args.timing, args.baseline_logs, (first, last))
+    elif args.league_dir:
+        report(load(f"{args.league_dir}/metrics.jsonl"), window=args.window)
+    else:
+        ap.error("give a league_dir (with --gate for the health gate), or --timing LOG")
 
 
 if __name__ == "__main__":

@@ -13,7 +13,12 @@ Compare two checkpoints by how far apart their distributions are over the probe 
 divergence, top-1 agreement). Movement is not progress -- read it next to the strength curves (`python -m evaluation history`): a
 flat strength curve with a still-moving policy is churning, with a frozen one it is stuck. The scale needs a floor
 and a ceiling: two snapshots one snapshot-interval apart (how much it moves in a normal step) and a randomly
-initialised net (how far apart unrelated policies are)."""
+initialised net (how far apart unrelated policies are).
+
+A memory network (the memory arm, SetTransformer(memory=True)) reads each decision's game record, which a probe set
+does not store, so probe_distributions refuses one (and with it `cli_probe run` and validation.policy_movement);
+analysis/eval/memory_probe.py and quality_probe.py read memory networks. Recording a probe set with memory agents
+playing stays legal: the set holds only the network inputs listed above."""
 import gzip
 import hashlib
 import pickle
@@ -136,7 +141,10 @@ def load_probe(path, vocab, fixed_table):
 def probe_distributions(net, probe, device="cpu", batch_episodes=16):
     """The net's action distribution at every probe decision: a list of 1-D float arrays, one per probe decision in
     (episode, step) order, each over that decision's legal actions in ascending index order (so two checkpoints'
-    vectors line up element for element)."""
+    vectors line up element for element). Raises ValueError for a memory network (module docstring)."""
+    if net.encoder.memory:
+        raise ValueError("evaluation.probe: memory networks need each decision's game record, which probe sets do not "
+                         "store; use analysis/eval/memory_probe.py or quality_probe.py")
     net.eval()
     n_fixed = net.non_targeting_head.out_features
     out = []

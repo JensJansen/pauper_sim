@@ -13,7 +13,14 @@ play).
 
 This module also owns the decision-side primitives (_seat_step and the
 token/mask/feature builders it needs), kept out of rl.training.train to avoid
-a circular import."""
+a circular import.
+
+A memory network (rl.model.arch's memory arm) also reads the game's public
+record at every real decision: its SeatAgent keeps one _RecordCache per seat
+and game, which tokenizes the seat's own view of the record events since its
+last decision and embeds only those. A memory network's DecisionResult
+carries the seat's record tape for the rollout buffer, so ppo_update can
+replay what each decision read."""
 
 import math
 from collections import namedtuple
@@ -24,10 +31,11 @@ import torch
 import drl_env
 import game
 from rl.decision.action_bridge import any_pointer_legal, execute_pointer_choice, pointer_kind, pointer_legal_mask
-from rl.model.arch import pad_token_batch
+from rl.model.arch import RECORD_SUM_SCALE, RecordMemory, pad_token_batch
 from rl.model.deck import COUNT_CAP
 from rl.model.features import MANA_PIP_CAP, _stack_target_map, build_token_set
 from rl.model import mulligan as mulligan_mod
+from rl.model.record_tokens import RecordTape, pad_tapes, window
 
 LIFE_CAP = 200  # life totals above this saturate; below it the ratio is exact, so every scalar is in [0, 1]
 LIFE_FINE_CAP = 20  # a fine-resolution copy of each life total, so that life 0 to 20 spans all of [0, 1]
@@ -301,7 +309,7 @@ def _prev_pointer_tensors(prev_pointer, device):
 
 
 def _seat_step(state, seat, deck_ctx, net, horizon, device, greedy=False, hidden=None, prev_action=None,
-               prev_pointer=None):
+               prev_pointer=None, memory=None):
     """One seat's main-policy decision, batch-of-1. Builds the decision (mask
     first), takes the sole legal action without a forward when forced, else
     runs this deck's encoder + net, masks, and samples (or argmaxes when
@@ -315,7 +323,14 @@ def _seat_step(state, seat, deck_ctx, net, horizon, device, greedy=False, hidden
     (which derives prev_action from the preceding recorded one) must not
     advance either for it. prev_pointer: (card index, feature row) of the token
     this seat's previous recorded action pointed at, or None -- threaded like
-    prev_action, and advanced exactly when it is."""
+    prev_action, and advanced exactly when it is.
+
+    memory: None for a baseline network (the encoder then runs exactly as it
+    did before the memory arm), or, for a memory network, the zero-argument
+    callable SeatAgent._memory_callable returns. It is called only after the
+    forced-move return, so a forced decision does no record work (and a
+    pregame decision never gets here), and its RecordMemory goes to the
+    encoder's forward."""
     dec = _build_decision(state, seat, deck_ctx, horizon)
     if dec.sole_action is not None:
         return (_executor_for(state, dec.sole_action, dec.fixed_table, dec.identities), None,
@@ -325,7 +340,9 @@ def _seat_step(state, seat, deck_ctx, net, horizon, device, greedy=False, hidden
     side_flag = features[:, :, -1]
     full_mask = _padded_full_mask(dec.full_mask, dec.n_fixed, vocab_idx.shape[1], device).unsqueeze(0)
     with torch.inference_mode():
-        mine_summary, theirs_summary, token_reps = net.encoder(vocab_idx, features, key_padding_mask, side_flag)
+        record = memory() if memory is not None else None
+        mine_summary, theirs_summary, token_reps = net.encoder(vocab_idx, features, key_padding_mask, side_flag,
+                                                               memory=record)
         scalar_t = torch.as_tensor(dec.scalar, dtype=torch.float32, device=device).unsqueeze(0)
         logits, value, hidden = net(mine_summary, theirs_summary, scalar_t, token_reps,
                                     full_mask[:, dec.n_fixed:], hidden=hidden,
@@ -363,7 +380,66 @@ PREGAME_KINDS = ("mulligan_decision", "mulligan_bottom")
 # mull_entry: mulligan transition to record, or None (not a pregame decision,
 #   or AlwaysKeep). Its reward slot is filled at game end.
 # is_pass: True if the chosen action is a Pass (executor is None).
-DecisionResult = namedtuple("DecisionResult", "executor ppo_entry mull_entry is_pass")
+# memory: (tape, now) beside a memory network's ppo_entry -- the seat's
+#   RecordTape (the same object at every decision of its game) and the count
+#   of enabled record events it had read -- for the rollout buffer; else None
+#   (the default, so 4-field constructions such as ProbeAgent's still work).
+DecisionResult = namedtuple("DecisionResult", "executor ppo_entry mull_entry is_pass memory", defaults=(None,))
+
+
+class _RecordCache:
+    """One seat's game record as a memory network reads it, built up over one
+    game (SeatAgent keeps one per seat, created at the seat's first real
+    decision and dropped by reset()).
+
+    cursor: the next state.record_log entry to read. tape: the seat's record
+    tokens, its own view only (RecordTape.extend applies game.record.seat_view
+    for this seat; the omniscient event never reaches the tokenizer). k, v:
+    [1 + tokens, heads, d_model / heads], BOS first and then every token's key
+    and value; rows: [tokens, d_model], their normalized rows (the window sum).
+
+    Each of those is a row-by-row function of its own token (the encoder's
+    memory_rows), and the weights are fixed for a game (reset() runs per game,
+    and rollout workers rebuild their nets per round), so embedding the new
+    tokens a few at a time gives the RecordMemory that recomputing the whole
+    record gives (record_memory, as ppo_update does):
+    tests/component/agent_pipeline/test_memory_cache.py pins that."""
+
+    def __init__(self, encoder, seat, vocab):
+        self.encoder, self.seat, self.vocab = encoder, seat, vocab
+        self.cursor = 0
+        self.tape = RecordTape()
+        with torch.inference_mode():
+            self.k, self.v = encoder.bos_kv()  # [1, heads, d_model / heads] each: key 0 of every window
+            self.rows = self.k.new_zeros(0, encoder.d_model)
+
+    def read(self, record_log):
+        """This decision's RecordMemory (S = 1, one step): tokenize the record
+        entries since the last call and embed only their tokens, then window
+        the newest memory_events enabled events, as rl.model.arch's
+        RecordMemory lays them out: k and v hold BOS and the window's tokens,
+        so lo = 0, hi = the window's length and now = the enabled events read."""
+        if record_log is None:
+            raise RuntimeError("this agent reads the game record: run the game with record_log=[]")
+        enc, tape = self.encoder, self.tape
+        n_old = tape.n_tokens
+        tape.extend(record_log[self.cursor:], self.seat, self.vocab, enc.memory_kinds)
+        self.cursor = len(record_log)
+        device = self.k.device
+        with torch.inference_mode():
+            if tape.n_tokens > n_old:
+                k, v, rows = enc.memory_rows(enc.embed_record(pad_tapes([tape], device, start=n_old))[0])
+                # ponytail: one copy of the cache per decision that brings new tokens (~3 a decision); preallocate
+                # with capacity doubling if the gate's timing shows it
+                self.k, self.v, self.rows = torch.cat([self.k, k]), torch.cat([self.v, v]), torch.cat([self.rows, rows])
+            lo, hi = (int(i) for i in window(tape, tape.n_events, enc.memory_events))
+            k, v = (t[:1 + hi] if lo == 0 else torch.cat([t[:1], t[1 + lo:1 + hi]]) for t in (self.k, self.v))
+
+            def grid(n):
+                return torch.tensor([[n]], device=device)
+
+            return RecordMemory(k.transpose(0, 1).unsqueeze(0), v.transpose(0, 1).unsqueeze(0), grid(0), grid(hi - lo),
+                                grid(tape.n_events), (self.rows[lo:hi].sum(0) / RECORD_SUM_SCALE).view(1, 1, -1))
 
 
 class AlwaysKeep:
@@ -430,7 +506,9 @@ class SeatAgent:
     """One seat's decision-maker: main policy (DeckNetwork) + pregame decider
     (a MulliganNet, or a simple non-network decider like AlwaysKeep/
     RandomMulligan) + deck_ctx (vocab, fixed_table) + this seat's live
-    recurrent state for the game currently being played."""
+    recurrent state for the game currently being played -- and, when the
+    main policy is a memory network (uses_record), each seat's _RecordCache
+    of the game's public record."""
 
     def __init__(self, main, mulligan, deck_ctx):
         self.main = main            # DeckNetwork (None only in decide()'s pregame-only unit tests)
@@ -440,17 +518,41 @@ class SeatAgent:
         self.hidden = {}            # seat -> that seat's GRU state this game; see reset()
         self.prev_action = {}       # seat -> its own last RECORDED action index this game
         self.prev_pointer = {}      # seat -> (card index, feature row) of the token that action pointed at, or None
+        self.record = {}            # seat -> that seat's _RecordCache this game (a memory network only)
+
+    @property
+    def uses_record(self):
+        """True when the main policy is a memory network, which reads the
+        game record: collect_rollout then plays the game with
+        record_log=[] (else None, as for every baseline)."""
+        return self.main is not None and self.main.encoder.memory
+
+    def _memory_callable(self, state, seat):
+        """The zero-argument callable _seat_step takes as memory= (a memory
+        network only): it reads `seat`'s record, through that seat's cache
+        for this game (created at its first call), and returns the decision's
+        RecordMemory. A record_log of None raises: the agent would otherwise
+        play blind."""
+        def memory():
+            cache = self.record.get(seat)
+            if cache is None:
+                cache = self.record[seat] = _RecordCache(self.main.encoder, seat, self.vocab)
+            return cache.read(state.record_log)
+        return memory
 
     def reset(self):
-        """Clears the recurrent state. Must be called at the start of every
-        game -- collect_rollout's game loop does this. Not optional: a
-        SeatAgent is reused across games (LeaguePool caches loaded snapshots
-        by path), so without this the GRU would carry one game's state into
-        the next, and ppo_update -- which replays every episode from a zero
-        state -- would recompute hidden states that never occurred."""
+        """Clears the recurrent state and the record caches. Must be called
+        at the start of every game -- collect_rollout's game loop does this.
+        Not optional: a SeatAgent is reused across games (LeaguePool caches
+        loaded snapshots by path), so without this the GRU would carry one
+        game's state into the next, and ppo_update -- which replays every
+        episode from a zero state -- would recompute hidden states that never
+        occurred; a record cache would read the new game's record from the
+        old game's cursor."""
         self.hidden = {}
         self.prev_action = {}
         self.prev_pointer = {}
+        self.record = {}
 
     def decide(self, state, seat, horizon, device, greedy=False):
         pend = state.pending_resolution
@@ -468,9 +570,14 @@ class SeatAgent:
         # Keyed by seat, not one state per agent: a mirror pairing puts this
         # same object on both seats, and a single shared state would leak
         # seat 0's hidden information into seat 1's conditioning and break
-        # ppo_update's per-seat episode replay.
+        # ppo_update's per-seat episode replay. The record caches likewise:
+        # each seat's holds only that seat's view of the record.
+        memory = self._memory_callable(state, seat) if self.uses_record else None
         executor, ppo_entry, is_pass, self.hidden[seat], self.prev_action[seat], self.prev_pointer[seat] = _seat_step(
             state, seat, self.deck_ctx, self.main, horizon, device, greedy=greedy,
             hidden=self.hidden.get(seat), prev_action=self.prev_action.get(seat),
-            prev_pointer=self.prev_pointer.get(seat))
-        return DecisionResult(executor, ppo_entry, None, is_pass)
+            prev_pointer=self.prev_pointer.get(seat), memory=memory)
+        if ppo_entry is None or memory is None:
+            return DecisionResult(executor, ppo_entry, None, is_pass)
+        tape = self.record[seat].tape  # the forward just read it: the tape now ends at this decision
+        return DecisionResult(executor, ppo_entry, None, is_pass, (tape, tape.n_events))

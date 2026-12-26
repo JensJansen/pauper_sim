@@ -70,7 +70,9 @@ def test_cost_reduction_only_on_own_hand_tokens(frames):
 
 def test_revealed_tokens_are_the_deciders_own_and_only_during_their_pending_kinds(frames):
     rev, side = ec.COL["zone[revealed]"], ec.COL["side_mine"]
-    allowed = {"scry", "surveil", "ponder", "tuck_position"}
+    # may_reveal: Delver of Secrets' controller has looked at its top card (fixed 2026-12-24, features.py's
+    # "may_reveal" group), so the decider sees it while choosing whether to reveal it.
+    allowed = {"scry", "surveil", "ponder", "tuck_position", "may_reveal"}
     for k, f in enumerate(frames):
         is_rev = f.rows[:, rev] == 1.0
         if is_rev.any():

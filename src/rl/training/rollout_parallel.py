@@ -25,10 +25,14 @@ def _strip_identities(token_list):
 
 def _buffer_to_entries(buf):
     """Serializes a RolloutBuffer to plain (picklable) tuples for the
-    process boundary -- identities stripped (see _strip_identities)."""
+    process boundary -- identities stripped (see _strip_identities). The
+    9th element is the transition's memory: None, or a memory network's
+    (tape, now). Every step of an episode holds the same RecordTape, and a
+    worker's result is pickled once, so pickle's memo ships each tape once
+    and the main process gets back one shared tape per episode."""
     return [
         (_strip_identities(buf.token_lists[i]), buf.scalar[i], buf.mask[i], buf.action[i],
-         buf.logp[i], buf.value[i], buf.reward[i], buf.done[i])
+         buf.logp[i], buf.value[i], buf.reward[i], buf.done[i], buf.memory[i])
         for i in range(len(buf))
     ]
 

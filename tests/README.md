@@ -5,7 +5,7 @@ named for the subsystem they stress).
 
 | Tier | What it is | Where | Time (this machine) |
 |---|---|---|---|
-| **Unit** | One card, function or rule, with fabricated inputs. Deterministic. | `tests/unit/` — mirrors `src/` (`unit/rl/model/…`, `unit/rl/league/…`; the engine's `unit/game/…` live in the engine submodule) | **~2 min** (680 tests) |
+| **Unit** | One card, function or rule, with fabricated inputs. Deterministic. | `tests/unit/` — mirrors `src/` (`unit/rl/model/…`, `unit/rl/league/…`; the engine's `unit/game/…` live in the engine submodule) | **~2 min** (570 tests) |
 | **Component** | A subsystem tested against its *contract* over real games. Independent oracles, invariance checks, coverage gates, golden pins, planted bugs. | `tests/component/<name>/` | **~6 min total**; each component well under its 1-hour budget |
 | **Integration** | Components wired together: whole sessions, the pipeline scripts, rollout/update plumbing. | `tests/integration/` | ~3 min |
 
@@ -21,7 +21,7 @@ pytest tests/unit -m "not deviation"     # the unit tier, less the tests that fa
 pytest tests/component/encoder           # one component
 pytest tests/component                   # every component
 pytest tests/integration
-pytest tests                             # everything (budget: well under 12 hours; today ~12 minutes)
+pytest tests                             # everything (budget: well under 12 hours; today ~18 minutes)
 python tests/support/mutation_sweep.py encoder        # planted bugs for one component (see below)
 ```
 
@@ -65,7 +65,8 @@ Built to catch regressions in *methodology*, not just code. The encoder suite is
 10. **Planted bugs** — prove the above would notice real mistakes.
 
 ## Components today
-`encoder` (all ten layers), `action_space` (this repo's half: the table-order pin against checkpoints and the
+`encoder` (all ten layers), `agent_pipeline` (training, league, evaluation numbers and checkpoints, the memory arm's
+record cache and switch among them), `action_space` (this repo's half: the table-order pin against checkpoints and the
 policy/engine pointer-identity contract; the engine's mask-legality suite is in `engine/`), `training` (rollout/update
 equivalence), `validation` (the check modules end to end). Each has a README with its contract and known gaps.
 Candidates next, in rough order of silent-failure risk: PPO/GAE and rewards, league/opponent sampling, policy network,

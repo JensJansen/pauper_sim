@@ -27,8 +27,9 @@ history_checks (default true; false skips all three), history_checks_games (game
 current-vs-own-snapshot cell, default 100),
 field_checks_games (per current-vs-other-deck-snapshot cell, default 40),
 history_ladder (anchor ages in games/deck; default validation.strength_history.DEFAULT_LADDER),
-encoder (SetTransformer kwargs d_model / n_layers / dim_feedforward for FRESH decks; default is the 64/2/128 encoder;
-a resumed deck keeps the shape of its own live.pt; trunk widths: trunk_hidden),
+encoder (SetTransformer kwargs d_model / n_layers / dim_feedforward, and the memory arm's memory / memory_events /
+memory_kinds, for FRESH decks; default is the 64/2/128 encoder without memory; a resumed deck keeps the shape and memory
+settings of its own live.pt; trunk widths: trunk_hidden),
 probe_states_dir (repo-relative directory of recorded probe suites; unset skips policy_movement).
 --matchup training and one-off debug runs still go through run_league.py
 directly -- this script is league training only.
@@ -132,7 +133,8 @@ def _resolve_options(cfg):
         "pfsp_power": cfg.get("pfsp_power", PFSP_POWER),
         "device": cfg.get("device", "cpu"),
         "trunk_hidden": tuple(cfg.get("trunk_hidden", TRUNK_HIDDEN)),
-        "encoder": cfg.get("encoder"),  # SetTransformer kwargs for FRESH decks only (None = default 64-wide, 2 layers)
+        # SetTransformer kwargs, memory keys included, for FRESH decks only (None = default 64-wide, 2 layers, no memory)
+        "encoder": cfg.get("encoder"),
         "ppo_hparams": cfg.get("ppo"),
         "seed": cfg.get("seed"),
         "cadence_games": max(1, round(total_games * checks_cadence_pct / 100)),

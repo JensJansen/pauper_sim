@@ -16,12 +16,25 @@ which chair you sit in), and (4) carry every fact a player needs to decide — i
 | `test_l6_identifiability.py` | hand-built boards: relevant facts change the encoding, irrelevant ones don't; seat symmetry |
 | `test_l7_pointer_alignment.py` | token *i*'s row describes the object its handle points at; legal pointer counts equal the engine's; agent token/identity lists aligned |
 | `test_l9_probes.py` | efficacy: a fresh encoder learns to decode board facts and to point at the strongest permanent (~3 min) |
-| `test_l10_golden.py` | pins feature widths, every static vector, and the encoder's output on a fixed position (`ENCODER_UPDATE_GOLDEN=1` regenerates `golden.json` — owner sign-off) |
+| `test_l10_golden.py` | pins feature widths, every static vector, and the encoder's output on a fixed position (`ENCODER_UPDATE_GOLDEN=1` regenerates `golden.json` — owner sign-off; last regenerated 2026-12-26 for Lotleth Giant's and Maelstrom Colossus's new features, D-83 and D-90, only `static_hash` changing: coordinator, under the owner's delegation) |
 | `test_l11_counting.py` | n identical cards encode differently at every level (token copy counts, both summary halves, exact-count scalars) |
 | `test_l12_links.py` | which spell targets which creature / which blocker blocks which attacker / which aura is on which host; canonical, order-independent slot numbering |
 | `test_token_order_invariance.py` | the whole `DeckNetwork` is order- and padding-invariant on real decisions |
 
 Equivalence of rollout and update, which depends on the encoder, lives in `tests/component/training/`.
+
+**The memory arm.** `SetTransformer(memory=True)` also reads the game's public record: `rl/model/record_tokens.py`
+tokenizes it, the encoder's token MLP embeds it, and one cross-attention block between the self-attention layers and
+the pools lets every card token and a record query attend over a learned BOS and the decision's window.
+- **Memory off is the baseline (`test_memory_arch.py`'s identity).** With `memory=False` none of it is built: the module tree, the
+  parameter names, the constructor's RNG draws and the forward are exactly the baseline encoder's. So
+  `test_l10_golden.py` is unchanged, and `tests/unit/rl/model/test_memory_arch.py` loads every frozen reference
+  snapshot (`reference_agents/*/MANIFEST.json`) strict and pins its deck-net and mulligan-net outputs at the golden
+  position. A new reference set must be pinned there too.
+- **Memory on.** The same file covers the memory path: the kwargs round trip through the state_dict's buffers, a
+  record-schema mismatch raises, the mulligan net keeps its widths, a decision reads only BOS and its window, the rows
+  the agent caches equal `record_memory`'s, and on CUDA only the memory-efficient attention kernel runs.
+- **Not covered here.** Every suite in this folder builds `memory=False` encoders.
 
 **Cost.** ~3 minutes (corpus build ~100 s, cached under `tests/.cache/`). The cache key hashes ALL of `src/` (except the web app), the decklists and the corpus builder (`support/cache.py`), so any change that could alter a recorded decision rebuilds it; a stale cache would let the oracle keep agreeing with old code.
 Knobs: `ENCODER_CORPUS_GAMES`, `ENCODER_CORPUS_DECKS`, `ENCODER_CORPUS_NOCACHE`; probes: `ENCODER_PROBE_SEED/EPOCHS/ABLATE`.

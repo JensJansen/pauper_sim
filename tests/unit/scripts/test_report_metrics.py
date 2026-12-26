@@ -122,3 +122,44 @@ def test_wilson_stays_inside_the_unit_interval_at_the_ends():
     for wins, n in ((0, 20), (20, 20), (1, 3)):
         _p, lo, hi = report_metrics.wilson(wins, n)
         assert 0.0 <= lo <= hi <= 1.0
+
+
+def _training_log(path, took_ms):
+    """A console log shaped like league_runner's: per-deck lines, then "iter N: done ..." with comma thousands."""
+    lines = ["League session 0: n_iterations=3 games_per_iteration=96"]
+    for i, ms in enumerate(took_ms):
+        lines += [f"  iter {i}: start at 16:01:15",
+                  f"  iter {i} [elves]: games=96 buf=13485 salvaged=6784 batch_size=4 approx_kl=0.0068 epochs_run=4",
+                  f"  iter {i}: done at 16:02:43, took {ms:,}ms across 384 games (227.5ms/game) "
+                  f"(session elapsed so far: {sum(took_ms[:i + 1]):,}ms)"]
+    path.write_text("\n".join(lines + ["session 0 done in 9ms -- collect=1ms (66%), update=1ms (34%)"]) + "\n")
+    return str(path)
+
+
+def test_timing_reads_the_iteration_lines_in_the_range_and_compares_with_the_baselines(tmp_path):
+    arm = _training_log(tmp_path / "arm.log", [127_390, 90_000, 72_000, 1_000_000])
+    base_a = _training_log(tmp_path / "a.log", [60_000, 40_000, 50_000])
+    base_b = _training_log(tmp_path / "b.log", [70_000, 50_000, 60_000])
+    assert report_metrics.iteration_ms(arm, 0, 2) == [127_390, 90_000, 72_000]  # iteration 3 is past the range
+    lines = report_metrics.timing_lines(arm, [base_a, base_b], (1, 2))
+    text = "\n".join(lines)
+    assert "arm.log" in text and "2 iterations, mean   81.0 s" in text
+    assert "baselines' mean 50.00 s, stop at 1.5 x 50.00 = 75.0 s; this log 1.62 x -> PAST THE STOP" in text
+    assert "under the stop" in "\n".join(report_metrics.timing_lines(base_a, [base_b], (0, 2)))
+
+
+def _ppo(deck, it, kl, ev):  # one deck's update at iteration it, 1 game a deck an iteration
+    return {"kind": "ppo", "session": 0, "iteration": it, "deck": deck, "cumulative_games": it,
+            "approx_kl_mean": kl, "explained_variance": ev}
+
+
+def test_the_gate_reads_kl_over_its_window_and_ev_over_its_tail_pooled_over_decks():
+    records = [_ppo(d, it, kl, ev) for it in range(4) for d, kl, ev in (("a", 0.004, 0.2 * it), ("b", 0.008, 0.3))]
+    records.append(_ppo("a", 4, 9.9, -9.9))  # past the window: never read
+    text = "\n".join(report_metrics.gate_lines(records, games=4, ev_games=2))
+    assert "a                   4 updates  KL 0.0040  EV 0.500" in text  # EV over iterations 2 and 3: 0.4, 0.6
+    assert "pooled              8 updates  KL 0.0060  EV 0.400" in text
+    assert "KL pass, EV FAIL, NaN pass" in text  # 0.40 is under the 0.69 bar
+    records[1]["approx_kl_mean"] = float("nan")
+    assert "NaN rows 1" in "\n".join(report_metrics.gate_lines(records, games=4, ev_games=2))
+

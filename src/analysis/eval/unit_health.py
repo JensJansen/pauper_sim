@@ -19,7 +19,9 @@ Per layer (per deck, then the mean over decks is printed):
                      of the total singular-value mass of the mean-centred activations (the features' usable dimensionality)
 Layers: trunk_out (the FiLM/tanh trunk's output, the recurrent layer's input), gru_out, ffn_first / ffn_last (the ReLU feed-forward
 hidden units of the first and last encoder layer, real tokens only), token_reps (the encoder's output, averaged over each state's
-real tokens)."""
+real tokens). A memory network (the memory arm, SetTransformer(memory=True)) adds ffn_memory: the ReLU hidden units of its
+record-reading block's feed-forward (mem_ff1), real card tokens only (not the record query's row). It is measured and listed only
+for such a network; the gate holds it, like ffn_last, to at most 10% near-inactive units (docs/PLAN.md section 4 item 1)."""
 import argparse
 import json
 import os
@@ -34,7 +36,8 @@ from repo_paths import CHECKPOINTS_DIR, SRC_DIR
 THRESHOLD = 0.025  # "low activity" / "constant" cut, as a fraction of the layer's mean
 SATURATED = 0.95
 MASS = 0.99  # share of the singular-value mass the effective rank must hold
-LAYERS = ("trunk_out", "gru_out", "ffn_first", "ffn_last", "token_reps")
+LAYERS = ("trunk_out", "gru_out", "ffn_first", "ffn_last", "token_reps")  # every network's
+MEMORY_LAYER = "ffn_memory"  # a memory network's only, listed after LAYERS
 TANH_LAYERS = ("trunk_out", "gru_out")
 
 
@@ -69,16 +72,37 @@ def episode_spans(buf):
     return spans
 
 
+def _episode_memory(encoder, steps):
+    """The RecordMemory of one episode (S = 1) as ppo_update builds it: steps are the episode's buffer.memory entries,
+    (tape, now) each, every one holding the episode's one tape. Each step reads the window record_tokens.window gives it."""
+    import numpy as np
+    import torch
+
+    from rl.model.record_tokens import pad_tapes, window
+
+    assert steps and all(m is not None for m in steps), "replaying a memory network needs every step's (tape, now) memory"
+    tape = steps[0][0]
+    assert all(m[0] is tape for m in steps), "every step of an episode must hold the episode's one tape"
+    now = np.array([m[1] for m in steps], dtype=np.int64)
+    lo, hi = window(tape, now, encoder.memory_events)
+    batch = pad_tapes([tape], "cpu")
+    rows = [torch.as_tensor(np.asarray(a, dtype=np.int64))[None] for a in (lo, hi, now)]
+    return encoder.record_memory(encoder.embed_record(batch), batch.pad, *rows)
+
+
 def replay_activations(net, buffers):
     """Replays every episode of `buffers` through `net` exactly as ppo_update does (recurrent state restarted per episode, previous
-    action and pointer pick as input) and returns {layer: [rows, units] tensor} for the layers in the module docstring."""
+    action and pointer pick as input; a memory network also reads each step's window of its episode's record tape, from
+    buffer.memory) and returns {layer: [rows, units] tensor} for the layers in the module docstring: LAYERS, then MEMORY_LAYER
+    for a memory network."""
     import numpy as np
     import torch
 
     from rl.model.arch import pad_token_batch
     from rl.model.deck import previous_pointer_inputs
 
-    acts = {name: [] for name in LAYERS}
+    memory = net.encoder.memory
+    acts = {name: [] for name in LAYERS + ((MEMORY_LAYER,) if memory else ())}
     current_pad = [None]  # padding mask of the episode being replayed, read by the feed-forward hooks
     layers = net.encoder.encoder.layers
 
@@ -87,12 +111,18 @@ def replay_activations(net, buffers):
             acts[name].append(torch.relu(output).detach()[~current_pad[0]])  # real tokens only
         return hook
 
+    def memory_ffn_hook(_module, _inputs, output):  # [1, steps, tokens + 1, ff]: each step's card rows, then the record query's
+        pad = current_pad[0]
+        acts[MEMORY_LAYER].append(torch.relu(output).detach().reshape(-1, pad.shape[1] + 1, output.shape[-1])[:, :-1][~pad])
+
     hooks = [
         net.gru.register_forward_pre_hook(lambda _m, inputs: acts["trunk_out"].append(inputs[0][0, :, :net.hidden_size].detach())),
         net.gru.register_forward_hook(lambda _m, _inputs, output: acts["gru_out"].append(output[0][0].detach())),
         layers[0].linear1.register_forward_hook(ffn_hook("ffn_first")),
         layers[len(layers) - 1].linear1.register_forward_hook(ffn_hook("ffn_last")),
     ]
+    if memory:
+        hooks.append(net.encoder.mem_ff1.register_forward_hook(memory_ffn_hook))
     n_fixed = net.non_targeting_head.out_features
     try:
         with torch.no_grad():
@@ -101,7 +131,8 @@ def replay_activations(net, buffers):
                     n_steps = end - start
                     vocab_idx, feats, pad, _identities = pad_token_batch(buf.token_lists[start:end])
                     current_pad[0] = pad
-                    mine, theirs, reps = net.encoder(vocab_idx, feats, pad, feats[:, :, -1])
+                    mem = _episode_memory(net.encoder, buf.memory[start:end]) if memory else None
+                    mine, theirs, reps = net.encoder(vocab_idx, feats, pad, feats[:, :, -1], memory=mem)
                     real = (~pad).unsqueeze(-1)
                     acts["token_reps"].append((reps * real).sum(1) / real.sum(1).clamp(min=1))
                     mask = torch.zeros(n_steps, n_fixed + vocab_idx.shape[1], dtype=torch.bool)
@@ -120,7 +151,8 @@ def replay_activations(net, buffers):
 
 
 def collect_states(league_dir, decks, games_per_pairing, seed):
-    """{deck: [RolloutBuffer, ...]}: that deck's seat in games against every deck, all played by the league's live networks."""
+    """{deck: [RolloutBuffer, ...]}: that deck's seat in games against every deck, all played by the league's live networks. A memory
+    league's games keep the game record (collect_rollout's switch), so its buffers carry each step's memory for the replay."""
     import torch
 
     from evaluation import play
@@ -155,16 +187,16 @@ def measure(league_dir, ids, decks, states):
             net.eval()
             acts = replay_activations(net, states[deck])
             results[ident][deck] = {"states": int(acts["gru_out"].shape[0])}
-            for layer in LAYERS:
-                results[ident][deck][layer] = layer_stats(acts[layer], saturated=layer in TANH_LAYERS)
+            for layer, a in acts.items():
+                results[ident][deck][layer] = layer_stats(a, saturated=layer in TANH_LAYERS)
     return results
 
 
 def mean_over_decks(per_deck):
-    """{layer: {measure: mean}} from {deck: {layer: stats}}."""
+    """{layer: {measure: mean}} from {deck: {layer: stats}}, over the layers the first deck's network has."""
     decks = list(per_deck)
     out = {}
-    for layer in LAYERS:
+    for layer in (k for k in per_deck[decks[0]] if k != "states"):
         keys = [k for k in per_deck[decks[0]][layer] if k != "units"]
         out[layer] = {k: sum(per_deck[d][layer][k] for d in decks) / len(decks) for k in keys}
     return out

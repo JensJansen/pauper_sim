@@ -85,8 +85,10 @@ def build_deck_net(vocab_size, n_actions, trunk_hidden=None, encoder=None):
     Each deck gets its own encoder rather than sharing one -- a checkpoint
     carries its own, so cross-population comparison is valid by
     construction. `encoder`: SetTransformer kwargs (d_model, n_layers,
-    dim_feedforward, n_heads); None is the default 64-wide, 2-layer encoder.
-    Loaders read it off the checkpoint (checkpoint.encoder_from_deck_checkpoint)."""
+    dim_feedforward, n_heads, and the memory arm's memory, memory_events,
+    memory_kinds); None is the default 64-wide, 2-layer encoder without
+    memory. Loaders read it off the checkpoint
+    (checkpoint.encoder_from_deck_checkpoint), memory settings included."""
     encoder = SetTransformer(vocab_size, **(encoder or {}))
     return DeckNetwork(encoder, non_targeting_n_actions=n_actions, trunk_hidden=trunk_hidden or TRUNK_HIDDEN)
 

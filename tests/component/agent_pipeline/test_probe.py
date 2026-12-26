@@ -1,6 +1,7 @@
 """The policy-movement probe on real games: a recorded probe set, read back through a network, gives well-formed
 action distributions that do not depend on how they are batched, survive the save/load round trip, and refuse a changed action
-table. validation.policy_movement and the progress indicator stand on these numbers."""
+table; a memory network, whose inputs a probe set does not store, is refused. validation.policy_movement and the progress
+indicator stand on these numbers."""
 
 import numpy as np
 import pytest
@@ -93,6 +94,12 @@ def test_a_probe_recorded_against_another_action_table_is_refused(world, tmp_pat
     changed = table[1:] + table[:1]
     with pytest.raises(ValueError, match="action table changed"):
         P.load_probe(path, vocab, changed)
+
+
+def test_a_memory_network_is_refused_since_a_probe_set_holds_no_game_record():
+    net = build_deck_net(10, 4, trunk_hidden=(8, 8), encoder={**ENC, "memory": True})
+    with pytest.raises(ValueError, match="memory networks need each decision's game record"):
+        P.probe_distributions(net, {"episodes": []})
 
 
 def test_the_distributions_are_the_ones_the_update_path_would_compute_for_the_stored_actions(world):

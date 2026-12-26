@@ -17,12 +17,18 @@ and `tests/component/action_space/PLAN.md`.
 ## 1. Where things stand
 
 - **Engine:** `190c5c5`. The per-card oracle-conformance suite found deviations D-01 to D-71. Each is fixed or
-  authorized, except D-50, which the memory experiment settles (section 4, the memory record). D-73 is the id the game-end
+  authorized; D-50 was closed by the memory record (section 4) on 2026-12-25, on `memory-record`. D-73 is the id the game-end
   simplification got on 2026-12-24 (authorized 2026-11-16); the engine's other authorized simplifications got D-75
   to D-82 the same day (D-79 since retired: the owner ruled it no deviation; D-80 widened to the whole damage-split
   model, authorized for now). D-72, in this repo's encoder, D-74, in the engine's combat damage, D-78, Rooftop Percher's
   life gain, and D-82, Saruli Caretaker left out of affordability (both ruled unauthorized the same day), are
-  unauthorized deviations (section 4). Every kind is listed in `engine/tests/oracle/REPORT.md`.
+  unauthorized deviations (section 4). On the branch `memory-record` (2026-12-25 and 26), with the memory record: D-83 (stack
+  targets), D-85 to D-87 (state-based actions, cascade, Chromatic Star), D-90 (cascade's exile) and D-91 (Malevolent
+  Rumble's order) are fixed. D-84, Masked Vandal's trigger resolving with its target gone, is unauthorized, and so,
+  classed by the coordinator for the owner's review, are D-88 (one combat damage step for first strike), D-89
+  (Lead the Stampede's and Ancient Stirrings' hand moves) and D-93 (the Undercity's Throne losing a revealed copy of
+  the creature it puts onto the battlefield). D-92, found by the branch's review and older than it, is
+  open for the owner's ruling: cascade can't cast a prototype card prototyped (`monster_tron` only). Every kind is listed in `engine/tests/oracle/REPORT.md`.
 - **Scope:** the 4-deck small league (`training_configs/small_league.json`: rakdos_madness, dmir_terror, elves,
   mono_red_rally). Expand to more decks only once an improvement is proven on four (owner, 2026-12-23).
 - **Recipe:** v2 (`training_configs/small_v2.json`). The learning rate falls linearly from 2e-4 to 2e-5 over the run
@@ -63,10 +69,13 @@ What the runs so far have shown about measurement:
   `src/analysis/eval/quality_probe.py` beside every strength reading.
 - Never read one snapshot: neighbouring snapshots differ by several points. Pool adjacent ids.
 - A new architecture passes the 5k-game health gate before a full run. `src/analysis/eval/unit_health.py` measures
-  the unit fractions; `src/analysis/eval/report_metrics.py` reads KL, explained variance and NaN rows from
-  `metrics.jsonl`:
+  the unit fractions; `src/analysis/eval/report_metrics.py --gate` reads KL, explained variance and NaN rows from
+  `metrics.jsonl`, pooled over the decks, before 4,992 games a deck (explained variance over the last 768: the value
+  at about 5k). Per deck it is shown, not ruled on: the baselines' own `mono_red_rally` sits at 0.65 to 0.69 there
+  (coordinator, 2026-12-26):
   - mean KL per update at most 0.010;
-  - near-inactive feed-forward units in the last encoder layer at most 10%;
+  - near-inactive feed-forward units in the last encoder layer at most 10% (for a memory network, in the memory
+    block's feed-forward too: `unit_health.py`'s `ffn_memory`);
   - saturated trunk units at most 10%;
   - critic explained variance at least 0.69;
   - no NaN metric rows.
@@ -82,11 +91,16 @@ What the runs so far have shown about measurement:
 
 1. **Memory: a public record of the whole game** (owner, 2026-12-24). Today the agent remembers only what its GRU
    keeps: 128 numbers, stepped at its own real decisions, so not at all on more than half of the opponent's turns.
-   - The engine keeps a public record per player: casts and activations with targets, modes and X, triggers,
-     resolutions, counters, zone moves, draws, reveals, looks, attacks, blocks, damage, life, mulligans, shuffles.
+   - The engine keeps a public record per player: casts and activations with targets, modes and X, and exactly
+     what paid for them, tapped, sacrificed or neither (owner, 2026-12-25: folded into the cast, not an event per mana
+     source; coordinator, 2026-12-26: a permanent that another's cost taps also gets its own tap event; and, after
+     the engine review, only mana the payment spent counts, a source whose mana floats unspent keeping its own mana
+     event, and a permanent returned or exiled as a cost is in it as a sacrificed one is),
+     triggers, resolutions, counters, zone moves, draws, reveals, looks, attacks, blocks, damage, life, mulligans,
+     shuffles.
      Each event carries only what that player may see: a draw's card only to the drawer, a reveal's to both. The
-     reveals that do nothing today become events, which settles D-50 and the other cards that reveal into a hand
-     (Winding Way, Lead the Stampede, typecycling). Who sees what is game behaviour under the mandate; the owner
+     reveals that did nothing became events, which closed D-50 (2026-12-25) and covers the other cards that reveal
+     into a hand (Winding Way, Lead the Stampede, typecycling). Who sees what is game behaviour under the mandate; the owner
      settled it on 2026-12-24, after a survey of every hand and library move:
      - A card is known only as it enters a hand in view; tracking it from there is the agent's job. A card that
        leaves a hand face down tells the opponent only how many went, and where: after an Island is found and then
@@ -95,15 +109,46 @@ What the runs so far have shown about measurement:
      - A search shows the record only the card found, not the library the searcher looks through.
      - Leak tests: no record names a card its player couldn't have seen.
    - The attention arm: event tokens (kind, actor, cards, targets, zones, amounts, turn and phase stamps), each
-     embedded once; the card tokens attend over the record, and a summary of it joins the trunk input. The GRU stays.
-     A whole game is about 163 events (p90 258, max 307, in 20 replays), so the record is capped at 512. Cost: about
-     10% more per real decision (0.30 ms at 300 events, against 4.6 ms).
+     embedded once; the card tokens attend over the record, and a 128-wide summary of it joins the trunk input (113,152 more
+     parameters, about 30%). The GRU stays.
+     The window is the newest 512 events (configurable; passes and phase changes are recorded but left out of it).
+     Measured on the baselines' own play at 50k (1,600 games, payments folded): a median game holds 230 events, p90
+     348, p99 547, max 877, and 1.6% of games pass 512. Keeping the record adds about 6% to a rollout's wall time (the
+     engine's own time grows 2.4 times, but the networks' forwards dominate). With the arm's reads a game takes about
+     28% longer and a PPO update 26 to 42% longer (measured); the gate times the whole iteration.
    - No ready-made inputs for what the record lets the agent work out: which revealed cards are still in a hand, the
      top of a library, the stack's order (owner). The baseline can't see stack order, but only 0.5% of real decisions
      face two or more stack items.
+   - Fifteen cards never put their target into the stack entry, so the observation never showed what they target
+     there, though targets are public: Masked Vandal's enters trigger (`elves`), Pulse of Murasa, Dread Return and the
+     Map token's ability, and eleven whose target is a player: Vampire's Kiss, Bojuka Bog, Alms of the Vein and Jagged
+     Barrens (`rakdos_madness`), Thought Scour and Deep Analysis (`dmir_terror`), Balustrade Spy, Mesmeric Fiend,
+     Lotleth Giant, Nihil Spellbomb and Relic of Progenitus (Lotleth Giant also chose its opponent only as it resolved,
+     where 603.3d chooses it as the trigger goes on the stack). Fixed with the record (owner, 2026-12-25: now, not
+     between experiments; the last four the same evening), so the arm's `elves`, `rakdos_madness` and `dmir_terror`
+     agents see what the baselines' never did. The baselines see it too in the games that measure S, inputs they never
+     trained on, which may tilt S toward the arm (owner: accepted). The engine's REPORT records it as D-83. Lotleth Giant's fix
+     and D-90 change those two cards' own features, which no league deck plays, so the encoder golden's hash of every
+     card's static vector was regenerated (coordinator, 2026-12-26, under the owner's delegation).
+   - Rules bugs the record's tests found are fixed with it (owner, 2026-12-25: fix them now). State-based
+     actions were checked partway through a resolution, so a burn spell's creature died before the spell reached its
+     graveyard; under 704.3 they wait until a player would get priority (D-85: Lightning Bolt, Chain Lightning,
+     Galvanic Blast, Fiery Temper, End the Festivities and Agony Warp, in `rakdos_madness`, `mono_red_rally` and
+     `dmir_terror`, and Cast Down and Snuff Out through an Aura's timing, `elves`' bestowed Nyxborn Hydra). There the arm plays a slightly different game from the one the baselines trained on: mostly the
+     order of events, but Chain Lightning's copy may now target the creature the original has just dealt lethal
+     damage, which is still on the battlefield. Cascade now casts its hit before it bottoms the rest (D-86) and keeps
+     the cards it exiles in exile until then (D-90), Chromatic Star's draw trigger waits until its mana ability is done
+     (D-87), and Malevolent Rumble makes its Spawn last, after its hand and graveyard moves (D-91; D-90 and D-91 by the
+     same rule, coordinator, 2026-12-26). No league deck plays these cards.
    - Test: the 5k-game health gate (section 2), then two runs per arm to 49,920 games per deck, read against the
-     two baseline runs at matched ages, by the rule below. Memory probes on both arms decode revealed hand
-     cards, the top card after Brainstorm, and the opponent's casts from the network's state.
+     two baseline runs at matched ages, by the rule below. The gate is run 1's first 52 iterations (about 5k games a
+     deck), resumed if it passes; its unit check covers both the last self-attention layer and the memory block's
+     feed-forward, each at most 10%. It also times a training iteration: past 1.5 times the baselines' (62.3 s, so
+     93.4 s, by `report_metrics.py --timing`), the full runs wait for the owner (all owner, 2026-12-25). The first part
+     runs 56 iterations and the gate reads its first 52: the mulligan nets update every 8 iterations of a session and
+     at its end, so a first part of 56 keeps their updates where one 520-iteration run has them (coordinator,
+     2026-12-26). Memory probes on both arms (`src/analysis/eval/memory_probe.py`) decode revealed hand cards, the top
+     card after Brainstorm, and the opponent's casts from the network's state.
    - **Rule, registered 2026-12-24 before any result** (owner: a gain above the noise, about 5 points, is a pass):
      - S is the pooled mirror score of the memory arm against the baselines at 50k: `compare_arms.py` over the four
        arm-by-baseline pairings, snapshot ids 257 to 259, 300 games each (3,600 games per pairing, 14,400 pooled).
@@ -113,6 +158,25 @@ What the runs so far have shown about measurement:
      - A pass is credited to the record only if the memory probes decode what only the record holds better from the
        arm's networks than from the baselines'. Otherwise the gain may come from the added parameters, and the owner
        decides.
+     - **Memory probes, registered 2026-12-25 before any result.** In arm-by-baseline games at ids 257 to 259, played
+       as for S, all four networks of a seat's deck (both arm runs, both baselines) are run at every decision of that
+       seat, so each is probed on the same decisions. A logistic regression (L2 strength by cross-validation, a 70/30
+       split by game) reads the GRU output, the vector every head reads. The targets, each held only by the record:
+       - revealed hand cards: for each name that entered the opponent's hand in view, is it still there (AUROC);
+       - the top card after Brainstorm (`dmir_terror`): the card the seat put on top, while it stays there
+         (accuracy);
+       - the opponent's casts: which names it cast in its last turn, read during the seat's own turn (mean AUROC).
+       The arm decodes a target better when its mean minus the baselines' has a 95% bootstrap interval over games
+       above zero, and worse when below. The record is credited if the arm decodes at least two targets better and
+       none worse. Details, registered the same day:
+       - revealed hand cards are judged by name (a card of that name is in the hand);
+       - the AUROC is pooled for revealed hand cards and averaged per name for the casts, with one regression per
+         deck, pooled over decks;
+       - a name counts only with at least 20 examples of each class in training and 5 in test, the same names for
+         all four networks;
+       - the Brainstorm target includes the second card put back, once it reaches the top;
+       - the L2 strength runs from 1e-3 to 1e2, chosen by 5-fold cross-validation grouped by game, on log-loss;
+       - the interval comes from 2,000 bootstrap resamples of the test games.
      - Anything else is a fail. Item 3 builds on the record either way.
      - Reported, not ruled on: the same reading at 20k (ids 102 to 104), and the quality probes.
    - Built in the main checkout (owner, 2026-12-24: no worktrees where avoidable), on a branch `memory-record` in both
@@ -135,8 +199,8 @@ one would make the active agents' training stale. They stay for now; at a point 
 together, accepting the cost to prior agents: between experiments (owner, 2026-12-24), since an experiment's arms and
 baselines must play the same game. They are listed in `engine/tests/oracle/REPORT.md`.
 
-- **D-72:** the agent never sees the five cards Lead the Stampede shows its caster, only whether the card on offer is
-  a creature. Its test fails by design, and the encoder carries its comment.
+- **D-72:** a baseline agent never sees the five cards Lead the Stampede shows its caster, only whether the card on
+  offer is a creature (a memory network sees them in its record, as a look event). Its test fails by design, and the encoder carries its comment.
 - **D-74:** a combat damage step checks the defender's life after each part of it, not once after the whole
   simultaneous event (510.2, 702.15b), so a lifelink blocker's gain from the same step can come after the defender
   has already lost. `dmir_terror`'s Unexpected Fangs reaches it, so the baseline runs play with it. Its test fails by
@@ -150,6 +214,24 @@ baselines must play the same game. They are listed in `engine/tests/oracle/REPOR
   **Extremely high risk: fix it with extreme caution** (owner), since that exclusion is what keeps the supply count
   from overcounting, and an overcount strands a payment the engine cannot rewind. `spy_combo` only, so no four-deck
   game reaches it. Its test fails by design, and `game/mana.py::source_mana_units` carries its comment.
+- **D-84:** Masked Vandal's enters trigger still resolves when the artifact or enchantment it targeted has left the
+  battlefield, where 608.2b has an ability whose only target is gone not resolve at all. Found 2026-12-25 while
+  building the memory record; owner, 2026-12-25: unauthorized. `elves` plays it, so the baseline runs do. Its test
+  fails by design, and `masked_vandal_etb` carries its comment.
+- **D-88:** with a first striker in combat, the engine deals all combat damage in one step, with no triggers or
+  priority between first-strike and regular damage, where 510.4 has two combat damage steps. `mono_red_rally`'s
+  Reckless Lackey reaches it, so the baseline runs play with it. Found 2026-12-26 while building the memory record;
+  classed by the coordinator under the owner's delegation, for the owner's review. Its test fails by design, and
+  `combat_damage_step` carries its comment.
+- **D-89:** Lead the Stampede and Ancient Stirrings put the chosen cards into the hand only once the order of the rest
+  is chosen; in the text's order they are in the hand by then (608.2c). `elves` plays Lead the Stampede, so the
+  baseline runs do. Found and classed the same way, the same day. Its two tests fail by design, and
+  `_finish_select_to_hand` and `cast_ancient_stirrings` carry the comments.
+- **D-93:** Throne of the Dead Three, the Undercity's last room, returns the revealed cards it doesn't put onto the
+  battlefield but leaves out every other copy of the chosen creature's name, which so leaves the game. `elves`'
+  Avenging Hunter takes the initiative, so the baseline runs play with it, in long games only. Found 2026-12-26 by a
+  long-game run of the record suite's checks and classed the same way. Its test fails by design, and
+  `undercity.py::_finish_throne` carries its comment.
 - **Not one:** Delver of Secrets' reveal choice was made without seeing the top card (`mono_blue_terror`). No active
   agent plays that deck, so the fix staled nothing: an ordinary bug, fixed 2026-12-24. No four-deck game reaches it,
   so the baseline runs play exactly as before.

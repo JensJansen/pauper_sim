@@ -90,15 +90,19 @@ src/
   rl/                      The token/attention DRL system, grouped by dependency:
     model/                   Network/observation shape.
       features.py              CardVocab + static per-token feature vectors + build_token_set.
+      record_tokens.py         The public game record as token rows for the memory arm: tokenize (one
+                               seat's view), RecordTape, window, pad_tapes, SCHEMA_HASH.
       arch.py                  SetTransformer (embeddings + self-attention + two PMA
-                               pooling heads) and FiLM — the perception encoder.
+                               pooling heads) and FiLM — the perception encoder; with
+                               memory=True, also the game record's memory block.
       deck.py                  DeckNetwork: one deck's encoder + trunk + critic +
                                pointer-net action head, trained end to end.
       mulligan.py              Per-deck pregame mulligan model + its REINFORCE trainer.
     decision/                 Turning an observation into a chosen action.
       action_bridge.py         Re-export of engine drl_env.action_bridge (kept so rl imports are unchanged).
       agent.py                 SeatAgent: per-seat dispatch (pregame -> mulligan
-                               model, everything else -> DeckNetwork).
+                               model, everything else -> DeckNetwork); a memory
+                               network's per-seat record cache.
     training/                 The rollout loop and PPO update math.
       train.py                 collect_rollout + league opponent-pairing orchestration.
       ppo.py                   GAE + ppo_update.
@@ -149,7 +153,8 @@ src/
                            play.py (play_matchups), stats.py (Wilson + difference
                            intervals), history.py (a league's archived snapshots
                            addressed by games trained), probe.py (policy-movement
-                           probe), roundrobin.py (run_round_robin: a league's live
+                           probe; refuses memory networks, whose decisions need the
+                           game record a probe set doesn't store), roundrobin.py (run_round_robin: a league's live
                            agents round-robin, used by run_league --eval and the
                            validation round robins), verdicts.py (the shared "is it
                            still improving" rule: series verdicts + the per-tick
@@ -167,7 +172,9 @@ src/
                            Run from src/, e.g.
                            `python analysis/eval/report_metrics.py ../checkpoints/<league>`.
     eval/                    Play games / summarize logs.
-      report_metrics.py       Plain-text summary of a league's metrics.jsonl.
+      report_metrics.py       Plain-text summary of a league's metrics.jsonl; --timing LOG [--baseline-logs
+                               ...] [--iterations 0-51] compares a run's iteration times with the
+                               baselines' and their 1.5x stop (the 5k-game health gate).
       run_snapshot_round_robin.py
                                Round robin among a deck's own snapshots — Bradley-
                                Terry Elo + residual vs noise floor. A retrospective,
@@ -190,7 +197,8 @@ src/
                                (ReDo).
       unit_health.py           Unit-level health of a league's networks at chosen snapshot ages (inactive,
                                constant and saturated units, effective rank, per layer) on shared states;
-                               the 5k-game health gate (docs/PLAN.md section 2).
+                               the 5k-game health gate (docs/PLAN.md section 2). A memory network adds the
+                               memory block's feed-forward (`ffn_memory`), held to the same 10%.
       compare_arms.py          Head-to-head of two training arms at matched snapshot ids (greedy, paired seeds),
                                pooled over decks with per-deck sign agreement; also the continue-vs-stop anchor
                                test (--b-ids).
@@ -202,7 +210,13 @@ src/
                                to a life total set to 1, value-vs-outcome and calibration, free lethal taken,
                                fatal no-blocks, savable chumps; --suite full adds the override/ablation modes
                                (lethal, chump, aggro, sampled, nomem, nohidden, noprev) paired with mode none
-                               on the same seeds.
+                               on the same seeds. A memory network reads its game record in every mode
+                               (nomem removes only the GRU's memory).
+      memory_probe.py          The memory arm's registered memory probes (docs/PLAN.md section 4): plays S's
+                               arm-by-baseline games, replays every decision through all four networks of the
+                               seat's deck, and reads three targets only the record holds (revealed hand
+                               cards, Brainstorm's top card, the opponent's last-turn casts) from the GRU
+                               output with logistic regressions; --stage play|fit|all, a JSON verdict.
     mulligan_retrain/        Rebuilding the mulligan model against a frozen main
                              policy — an open investigation.
       train_mulligan.py        --opponent-mode twin | self-mirror: two ablations
@@ -228,8 +242,10 @@ docs/                      PLAN.md: where things stand, the open decisions and w
                            of settled ideas.
 training_configs/          Run-mechanics + league-identity JSON configs: `baseline_settings.json` (run
                            mechanics), `small_league.json` (the 4-deck league, baseline recipe),
-                           `small_v2.json` (the default recipe), `small_probe_seed.json` (the throwaway
-                           run that seeds the probe suite).
+                           `small_v2.json` (the default recipe) and `small_v2_b.json` (its second run),
+                           `small_v2_mem.json` and `small_v2_mem_b.json` (the memory arm's two runs: the
+                           same, with `encoder.memory` on), `small_probe_seed.json` (the throwaway run that
+                           seeds the probe suite).
 checkpoints/               Trained weights (gitignored; see below) + vocab.json (tracked).
 reference_agents/          Frozen agents, tracked: `<run>_<date>/<deck>/snapshot_<id>.pt` (each the deck
                            net with its mulligan net) and a MANIFEST.json of ages and sha256 hashes.
@@ -257,7 +273,9 @@ What stays specific to this repo:
 
 - **Hidden information is respected.** Only public zones (battlefield/
   graveyard/stack/exile, impulse-exiled cards included) plus the agent's own
-  hand are ever tokenized.
+  hand are ever tokenized as state. A memory network also reads its seat's
+  view of the game record (`game.record.seat_view`): what that seat saw,
+  the cards it looked at and the opponent's revealed cards included.
   Opponent hand/library *size* is public knowledge in real Magic, so it's
   surfaced separately as a scalar; contents stay hidden.
 
@@ -265,13 +283,17 @@ What stays specific to this repo:
   see but no tokenized zone shows (a scry's revealed cards, a Deem Inferior
   tuck, the top card Delver of Secrets looked at), tokenized only for the
   deciding seat. Lead the Stampede's five cards are not, yet: D-72, an
-  unauthorized deviation.
+  unauthorized deviation (a memory network's record shows them, as a look
+  event).
 
   A GRU carries information across turns instead of a persisted "known"
   zone — the agent observes a card leaving its own tokenized hand one event
   at a time, so the sequence carries the information even though no single
   frame does. The agent's previous action is fed in alongside the
-  observation for the same reason.
+  observation for the same reason. A memory network (the memory arm,
+  docs/PLAN.md section 4) also reads the engine's public game record
+  (`game.record`), each event only as `game.record.seat_view` shows it to
+  that seat: the owner's rule of who sees what (2026-12-24).
 - **The pointer half of the action space is observation-indexed.** The engine lists what a pointer can address
   (`drl_env.action_bridge.pointer_identities`); `rl.model.features.build_token_set` is the policy's own token list, and
   `tests/component/action_space/test_engine_contract.py` fails if the two ever disagree.
@@ -325,6 +347,15 @@ side (permanents by card type, untapped permanents by type, graveyard, exile,
 stack entries) and the agent's own hand size — cardinalities the token encoder
 cannot recover by itself. All public knowledge in real Magic.
 
+Third, for a **memory network** only (`encoder.memory`, the memory arm of docs/PLAN.md
+section 4), the **game record**: the engine's public record of the game (`game.record`), each
+event as the agent's own seat may see it (`game.record.seat_view`). `rl/model/record_tokens.py`
+turns an event into one token per card or target it names (a cast with two targets gives two),
+with the permanents that paid for it pooled into every token of the event. `SeatAgent` keeps a
+per-seat cache that tokenizes and embeds only the events new since its last decision. The window
+is the newest `memory_events` (512) events of the kinds in `memory_kinds` (every kind but passes
+and phase changes, which the engine records anyway).
+
 Every deck has its own network, encoder included — nothing is shared
 between decks but the card index mapping:
 
@@ -340,6 +371,18 @@ between decks but the card index mapping:
   `run_training_pipeline.py` and `run_league.py` read these keys.
   A side with no tokens (e.g. the opponent's empty board early in a game) pools to an
   exact zero summary — never to whichever token happens to come first.
+  **Memory.** With `memory: true` in the `encoder` key (and `memory_events`, default 512, and
+  `memory_kinds`), a memory block sits after self-attention and before the pools: a two-layer MLP
+  embeds each record token (plus a sinusoidal code of its event index); the card tokens and a
+  learned record query attend over [a learned BOS token; the window] in one pre-norm
+  cross-attention block (`n_heads` heads, feed-forward `dim_feedforward`); and the "mine" summary
+  gains the query's output and a scaled sum of the window (`memory_dim = 2 * d_model`). The memory
+  settings and a hash of the record's vocabularies are saved as buffers and read back by
+  `encoder_kwargs_from_state_dict`, so a checkpoint built against other vocabularies refuses to
+  load. About +113k parameters at the defaults (the count follows the record's vocabularies). With
+  memory off, the module tree, the parameter names and every output are exactly the baseline's,
+  checked against every frozen reference snapshot (`tests/unit/rl/model/test_memory_arch.py`), and
+  the mulligan model is unchanged.
   **Counting.** Attention is a weighted mean, so identical cards add nothing to it: n
   copies would encode like one (6 Mountains = 1 Mountain). That is closed three ways,
   so the policy has the information however it prefers to read it: (1) every token
@@ -369,7 +412,9 @@ between decks but the card index mapping:
   has one logit per row, so reordering or relabelling rows (even at the same
   length) silently scrambles every saved checkpoint.
   `tests/component/action_space/test_action_table_order.py` pins it; regenerate its snapshot
-  only for a deliberate change that retrains the affected decks.
+  only for a deliberate change that retrains the affected decks. The trunk reads the "mine"
+  summary (`summary_dim`, plus `memory_dim` for a memory network) and the scalars; FiLM still
+  reads the "theirs" summary.
 - **Pregame mulligan model (`rl/model/mulligan.py`)** — separate small head
   for every pregame keep/mulligan/bottom decision, reading its own deck's
   `SetTransformer` output over the full hand token set. Holds that encoder
@@ -382,7 +427,12 @@ Training is **PPO self-play** (`rl/training/train.py` rollout loop,
 `rl/training/ppo.py` update math). Mirror matches pool both seats into one
 buffer/update; cross-matchups give each net its own buffer. Rollout
 collection parallelizes across worker processes
-(`rl/training/rollout_parallel.py`).
+(`rl/training/rollout_parallel.py`). A game keeps the engine's record
+(`record_log=[]`) only if one of its agents has memory (`SeatAgent.uses_record`);
+otherwise it runs exactly as before (`record_log=None`). Each memory transition
+carries `(tape, now)` in `RolloutBuffer.memory`: one shared `RecordTape` per
+seat-episode, sent once per episode across the worker boundary, from which
+`ppo_update` replays each decision's window.
 
 The **league** (`rl/league/league.py`, `rl/league/league_runner.py`) keeps
 a rolling window of historical snapshots per deck. Each game resamples an
@@ -506,6 +556,16 @@ chunk's loss is divided by the whole minibatch's real-step count; episodes never
 interact), with peak memory bounded by the budget and about half the padded compute.
 Only an episode that alone exceeds the budget is replayed over it, since the recurrent
 layer needs it whole.
+
+A memory network's update also replays each decision's record window. Each transition
+carries `(tape, now)` (one `RecordTape` per seat-episode); once per update `ppo_update`
+computes every step's window from it, and once per chunk it pads that chunk's tapes, embeds
+them with gradient (the record encoder and the shared card embedding train), and lets each
+step read only its own window through a band mask. On CUDA the memory block runs only on the
+efficient attention kernel and raises rather than fall back to the math kernel (about 1.9 GB
+a chunk). Measured on a real buffer: the update takes 26-36% longer at minibatch 4 and 35-42%
+at 16, with 110-146 MiB more peak GPU memory; a baseline network's update is bit-identical to
+before.
 
 An episode shorter than the longest one in its pass is padded by repeating its last step,
 and the recurrent layer runs on past the end of the game, so a padded step's probability
@@ -645,7 +705,8 @@ under "Evaluating agents"). Each cadence point:
   engine change to a deck's table means recording it again) through the current policy and its anchors: JS divergence and
   top-1 agreement, entropy, and two scale references (snapshots one interval
   apart; a random net). Skipped without `probe_states_dir`, and for a deck with no probe file. Metrics:
-  `policy_movement`, `policy_scale`.
+  `policy_movement`, `policy_scale`. A memory network can't be probed this way (a probe state carries no
+  game record): the probe raises, and the check logs the error and training goes on.
 - `progress_indicator` prints a banner and records `kind=progress_indicator`:
   the pooled score of the current agents against their own ~0.6x-age selves
   (at least 10k games old), and how far the policy has moved from them as a
@@ -1080,7 +1141,7 @@ pytest tests/component             # every component (~6 min)
 pytest tests/integration           # ~3 min
 pytest tests                       # everything, ~12 min
 python tests/support/mutation_sweep.py encoder   # plant deliberate bugs, report any the suite misses
-python tests/support/mutation_sweep.py agent_pipeline   # same for the training/league/evaluation pipeline (64 planted bugs)
+python tests/support/mutation_sweep.py agent_pipeline   # same for the training/league/evaluation pipeline (85 planted bugs)
 ```
 
 Budgets: a single component under 1 hour, the whole suite under 12. There is no nightly tier. Policies (golden pins

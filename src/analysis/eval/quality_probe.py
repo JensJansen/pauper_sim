@@ -17,9 +17,11 @@ Modes (the subject's only; the opponent always plays pure greedy):
   nomem     zero GRU state and no previous-action/pointer inputs at every decision
   nohidden  zero GRU state only
   noprev    no previous-action/pointer inputs only
+A memory network (the memory arm) reads its game record at every decision exactly as SeatAgent does, in every mode: no
+mode takes the record away (nomem is the GRU's memory only).
 
 Counterfactuals ("life := 1") rerun the same forward with one player's life set to 1 in BOTH life representations (the
-/LIFE_CAP column and the fine /LIFE_FINE_CAP one).
+/LIFE_CAP column and the fine /LIFE_FINE_CAP one); a memory network's rerun reads the same record summary.
 
 Usage (from src/): python analysis/eval/quality_probe.py --league small_v2 [--snapshot 103] [--suite core|full]
                    [--games 100] [--workers 6] [--seed 1] [--out PATH] [--raw PATH]
@@ -90,8 +92,11 @@ def _set_life_one(scalar_t, k):
 
 class ProbeAgent(A.SeatAgent):
     """A SeatAgent with an override rule, memory ablations and instrumentation. Its decide() duplicates
-    rl.decision.agent._seat_step (it needs the forward's inputs for the counterfactuals);
-    tests/unit/scripts/test_quality_probe.py pins that mode none plays exactly like SeatAgent, to catch drift."""
+    rl.decision.agent._seat_step (it needs the forward's inputs for the counterfactuals), a memory network's game record
+    included: it reads it through SeatAgent's own per-seat record cache (_memory_callable), after the forced-move return
+    as _seat_step does. tests/unit/scripts/test_quality_probe.py pins that mode none plays exactly like SeatAgent, with a
+    baseline and with a memory network, to catch drift. Its DecisionResult carries no memory: quality_probe never
+    records transitions."""
 
     def __init__(self, main, mulligan, deck_ctx, mode="none", instrument=True):
         super().__init__(main, mulligan, deck_ctx)
@@ -225,7 +230,8 @@ class ProbeAgent(A.SeatAgent):
         vocab_idx, features, kpm, _ = pad_token_batch([dec.tokens])
         full_mask = A._padded_full_mask(dec.full_mask, dec.n_fixed, vocab_idx.shape[1], "cpu").unsqueeze(0)
         with torch.inference_mode():
-            mine, theirs, reps = net.encoder(vocab_idx, features, kpm, features[:, :, -1])
+            memory = self._memory_callable(state, seat)() if self.uses_record else None
+            mine, theirs, reps = net.encoder(vocab_idx, features, kpm, features[:, :, -1], memory=memory)
             scalar_t = torch.as_tensor(dec.scalar, dtype=torch.float32).unsqueeze(0)
             kw = {"hidden": hidden, "prev_action": net.prev_action_symbols([prev_action]),
                   "prev_pointer": A._prev_pointer_tensors(prev_pointer, "cpu")}

@@ -1,8 +1,8 @@
 """analysis/eval/quality_probe.py: the absolute-quality probes, on short games between small random networks.
 
 ProbeAgent.decide duplicates rl.decision.agent._seat_step, so the first test pins that in mode none it plays exactly like
-SeatAgent (same winners and turn counts on the same seeds); the rest pin the summary's schema and the life
-counterfactual."""
+SeatAgent (same winners, turn counts, actions and values on the same seeds), with a baseline network and with a memory
+network (which reads its game record); the rest pin the summary's schema and the life counterfactual."""
 import pytest
 import torch
 
@@ -31,20 +31,24 @@ def world():
 
 
 def _recording(cls):
-    """cls with every recorded (non-forced) action index logged, so two agents' play compares decision by decision."""
+    """cls with every recorded (non-forced) action index and value logged, so two agents' play compares decision by decision."""
     class Rec(cls):
         log = []
 
         def decide(self, *args, **kwargs):
             r = super().decide(*args, **kwargs)
             if r.ppo_entry is not None:
-                Rec.log.append(r.ppo_entry[3])
+                Rec.log.append((r.ppo_entry[3], r.ppo_entry[5]))
             return r
     return Rec
 
 
-def test_mode_none_plays_exactly_like_seat_agent(world):
+@pytest.mark.parametrize("memory", [False, True], ids=["baseline", "memory"])
+def test_mode_none_plays_exactly_like_seat_agent(world, memory):
     net, decklist, ctx = world
+    if memory:
+        torch.manual_seed(1)
+        net = league_runner.build_deck_net(ctx[0].size, len(ctx[1]), (8, 8), {**ENC, "memory": True}).eval()
     runs = []
     for cls in (SeatAgent, qp.ProbeAgent):
         rec = _recording(cls)

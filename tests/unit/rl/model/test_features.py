@@ -7,11 +7,14 @@ import tempfile
 import pytest
 
 import game
+from game.catalog.blue_cards import cast_thought_scour
 from game.state import CardInstance, GameState, Permanent, PlayerState
 from rl.model.card_behavior import BEHAVIOR_FEATURE_DIM
 from rl.model.features import (
     CARD_TYPES,
     KEYWORD_VOCAB,
+    LINK_SLOTS,
+    LINK_START,
     SLOTS_AFTER_TARGETING,
     SUBTYPE_VOCAB,
     MANA_PIP_CAP,
@@ -21,6 +24,7 @@ from rl.model.features import (
     TOKEN_FEATURE_DIM,
     ZONES,
     CardVocab,
+    _stack_target_map,
     build_token_set,
     cached_static_card_features,
     static_card_features,
@@ -507,7 +511,7 @@ def test_a_tucking_agent_can_see_the_card_it_is_tucking():
     vocab = CardVocab([decklist])
     seat0, seat1 = PlayerState(on_the_play=True), PlayerState(on_the_play=False)
     state = GameState(on_the_play=True, players=[seat0, seat1])
-    game.begin_tuck_to_library(state, game.CARD_DEFS["Priest of Titania"], owner_idx=0)
+    game.begin_tuck_to_library(state, None, game.CARD_DEFS["Priest of Titania"], owner_idx=0)
 
     tokens = build_token_set(state, 0, vocab)
     assert len(tokens) == 1, f"the tucked card must be observable, got {len(tokens)} tokens"
@@ -554,3 +558,62 @@ def test_lead_the_stampede_shows_its_caster_the_cards():
     )
     assert seen == sorted(looked_at), f"D-72: the caster must see the five cards it looks at, got {seen}"
     assert build_token_set(state, 1, vocab) == [], "the opponent sees none of them"
+
+
+def _targeted_bits(tokens, identity):
+    """(targeted_by_mine, targeted_by_theirs) of the token whose identity is `identity`."""
+    row = next(row for _idx, row, ident in tokens if ident is identity)
+    return row[-SLOTS_AFTER_TARGETING - 2], row[-SLOTS_AFTER_TARGETING - 1]
+
+
+def test_masked_vandal_trigger_shows_its_target_while_on_the_stack():
+    """D-83 (engine/tests/oracle/REPORT.md): Masked Vandal's enters trigger puts its target in the stack entry, so both
+    seats see the artifact it targets while the trigger waits. Targets are public (601.2c)."""
+    vocab = CardVocab([game.parse_decklist_file("../data/elves.txt"), game.parse_decklist_file("../data/mono_red_rally.txt")])
+    seat0, seat1 = PlayerState(on_the_play=True), PlayerState(on_the_play=False)
+    state = GameState(on_the_play=True, players=[seat0, seat1])
+    seat0.graveyard = [CardInstance(game.CARD_DEFS["Llanowar Elves"])]
+    synthesizer = Permanent(game.CARD_DEFS["Experimental Synthesizer"])
+    seat1.battlefield = [synthesizer]
+    game.enters_battlefield(state, game.CARD_DEFS["Masked Vandal"], from_zone="hand")
+    game.promote_triggers_to_stack(state)
+    game.execute_choose_opponent_permanent_option(state, "Experimental Synthesizer", synthesizer.slot)
+    assert len(state.stack) == 1
+    assert _targeted_bits(build_token_set(state, 0, vocab), synthesizer) == (1.0, 0.0)
+    assert _targeted_bits(build_token_set(state, 1, vocab), synthesizer) == (0.0, 1.0)
+
+
+def test_dread_return_shows_its_graveyard_target_while_on_the_stack():
+    """D-83: Dread Return puts the creature card it targets in the stack entry, so both seats see which graveyard card
+    it will return (Pulse of Murasa's pick works the same way)."""
+    vocab = CardVocab([game.parse_decklist_file("../data/spy_combo.txt")])
+    seat0, seat1 = PlayerState(on_the_play=True), PlayerState(on_the_play=False)
+    state = GameState(on_the_play=True, players=[seat0, seat1])
+    dread = game.CARD_DEFS["Dread Return"]
+    seat0.hand = [dread]
+    spy = CardInstance(game.CARD_DEFS["Balustrade Spy"])
+    seat0.graveyard = [spy]
+    game.cast_dread_return(state, dread)
+    game.execute_choose_graveyard_card_option(state, spy)
+    assert len(state.stack) == 1
+    assert _targeted_bits(build_token_set(state, 0, vocab), spy) == (1.0, 0.0)
+    assert _targeted_bits(build_token_set(state, 1, vocab), spy) == (0.0, 1.0)
+
+
+def test_thought_scour_shows_its_target_player_while_on_the_stack():
+    """D-83: Thought Scour puts the player it targets in the stack entry, so both seats see whom it targets while it
+    waits: its stack token flags that player as the viewer or the viewer's opponent, and the stack-targets-me/opponent
+    scalars (rl.decision.agent) read _stack_target_map. Every begin_choose_target_player card works the same way."""
+    vocab = CardVocab([game.parse_decklist_file("../data/dmir_terror.txt")])
+    seat0, seat1 = PlayerState(on_the_play=True), PlayerState(on_the_play=False)
+    state = GameState(on_the_play=True, players=[seat0, seat1])
+    scour = game.CARD_DEFS["Thought Scour"]
+    seat0.hand = [scour]
+    cast_thought_scour(state, scour)
+    game.execute_choose_target_player_option(state, 1)  # seat 0 targets seat 1
+    [entry] = state.stack
+    targets_player = LINK_START + 2 * LINK_SLOTS  # (targets_player_mine, targets_player_theirs)
+    for seat, flags in ((0, (0.0, 1.0)), (1, (1.0, 0.0))):
+        row = next(row for _idx, row, ident in build_token_set(state, seat, vocab) if ident is entry)
+        assert (row[targets_player], row[targets_player + 1]) == flags, f"seat {seat}"
+    assert _stack_target_map(state)[1] == {0: set(), 1: {0}}, "seat 1 is targeted, by seat 0"

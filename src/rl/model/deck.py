@@ -42,8 +42,9 @@ class DeckNetwork(nn.Module):
         # for free: the optimizer trains it and every checkpoint carries it.
         self.encoder = encoder
         d_model = encoder.d_model
-        # mine_summary (attention pool | sum pool) + non-tokenized globals (life, turn, phase, exact zone counts, ...)
-        trunk_input_dim = encoder.summary_dim + SCALAR_FEATURE_DIM
+        # mine_summary (attention pool | sum pool, then a memory encoder's record query | window sum) + non-tokenized
+        # globals (life, turn, phase, exact zone counts, ...). memory_dim is 0 for a baseline encoder.
+        trunk_input_dim = encoder.summary_dim + encoder.memory_dim + SCALAR_FEATURE_DIM
 
         self.trunk_layers = nn.ModuleList()
         prev = trunk_input_dim
@@ -118,7 +119,10 @@ class DeckNetwork(nn.Module):
         """mine_summary/theirs_summary/token_reps: this deck's own encoder
         outputs (caller runs self.encoder separately since rl.decision.agent
         needs token_reps and identities to build the pointer mask first, and
-        the mulligan net reuses the same encoder outputs). scalar_features:
+        the mulligan net reuses the same encoder outputs). A memory encoder's
+        mine_summary must come from a forward given memory= (summary_dim +
+        memory_dim wide; asserted), theirs_summary is summary_dim wide either
+        way and alone conditions FiLM. scalar_features:
         [B, SCALAR_FEATURE_DIM], the non-tokenized globals (life totals, turn
         number, phase one-hot, mana pools, library sizes, opponent hand size,
         stack-targets-me/opponent, initiative and dungeon rooms, exact zone/type counts -- see rl.decision.agent._scalar_features
@@ -147,6 +151,8 @@ class DeckNetwork(nn.Module):
         position, masked here via pointer_token_mask."""
         assert scalar_features.shape[-1] == SCALAR_FEATURE_DIM, \
             f"scalar_features is {scalar_features.shape[-1]} wide, expected SCALAR_FEATURE_DIM={SCALAR_FEATURE_DIM}"
+        assert mine_summary.shape[-1] == self.encoder.summary_dim + self.encoder.memory_dim, \
+            "a memory encoder's main-policy forward needs memory="
         h = torch.cat([mine_summary, scalar_features], dim=-1)
         film_params = self.film(theirs_summary)
         for layer, (gamma, beta) in zip(self.trunk_layers, film_params):

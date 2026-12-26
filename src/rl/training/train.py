@@ -68,15 +68,22 @@ def _non_progressing_report(state, seat, n_decisions):
 
 
 class RolloutBuffer:
+    """Main-policy transitions, one list per field, each seat's episode stored
+    contiguously and ending done=True. memory[i] is transition i's (tape, now)
+    for a memory network (rl.decision.agent's DecisionResult.memory: every
+    step of an episode holds the SAME RecordTape, and now is the count of
+    enabled record events that decision had read), else None."""
+
     def __init__(self):
         self.token_lists, self.scalar, self.mask, self.action, self.logp, self.value, self.reward, self.done = (
             [], [], [], [], [], [], [], [],
         )
+        self.memory = []
 
     def __len__(self):
         return len(self.token_lists)
 
-    def add(self, token_list, scalar, mask, action, logp, value, reward, done):
+    def add(self, token_list, scalar, mask, action, logp, value, reward, done, memory=None):
         self.token_lists.append(token_list)
         self.scalar.append(scalar)
         self.mask.append(mask)
@@ -85,13 +92,15 @@ class RolloutBuffer:
         self.value.append(value)
         self.reward.append(reward)
         self.done.append(done)
+        self.memory.append(memory)
 
     def extend(self, other):
         """Appends every transition from another buffer -- pools both seats
-        (mirror self-play) or merges per-game league buffers."""
+        (mirror self-play) or merges per-game league buffers. A memory
+        entry's tape is shared, not copied."""
         for i in range(len(other)):
             self.add(other.token_lists[i], other.scalar[i], other.mask[i], other.action[i],
-                     other.logp[i], other.value[i], other.reward[i], other.done[i])
+                     other.logp[i], other.value[i], other.reward[i], other.done[i], memory=other.memory[i])
 
     def clear(self):
         self.__init__()
@@ -217,7 +226,15 @@ def collect_rollout(pairing, n_games, horizon, rng, device="cpu", record=True, g
     written into the buffer as they happen. For a WINNER-ONLY seat
     (refund_on_loss=True) they are instead deferred for the whole game and
     applied at the terminal flush only if that seat won -- see
-    deferred_charges below."""
+    deferred_charges below.
+
+    The game record: a game runs with the engine's public record on
+    (record_log=[]) iff one of its agents reads it (SeatAgent.uses_record, a
+    memory network), else with record_log None, exactly as before the record
+    existed. A memory network's transitions carry their DecisionResult.memory
+    (tape, now) in the buffer's memory list, kept in pending_mem beside
+    pending until the transition is added; every other transition carries
+    None."""
     buffers_by_deck = {}   # bucket -> RolloutBuffer (main PPO transitions)
     mull_by_deck = {}      # bucket -> list of mulligan transitions (bandit)
     games_played = 0
@@ -239,6 +256,7 @@ def collect_rollout(pairing, n_games, horizon, rng, device="cpu", record=True, g
                     agent.reset()
             game_buffers = [RolloutBuffer(), RolloutBuffer()]  # per-game per-seat, kept contiguous
             pending = [None, None]
+            pending_mem = [None, None]  # pending[seat]'s DecisionResult.memory, recorded beside it
             mull_game = [[], []]
             charge_fns = _charge_fns_for(reward_fns)
             # Per-seat bookkeeping for charge_single_pip_burn: open_taps
@@ -261,7 +279,7 @@ def collect_rollout(pairing, n_games, horizon, rng, device="cpu", record=True, g
             turn_watch = [None, 0]
 
             def choose_action(state, agents=agents, reward_fns=reward_fns, record_as=record_as,
-                              game_buffers=game_buffers, pending=pending,
+                              game_buffers=game_buffers, pending=pending, pending_mem=pending_mem,
                               mull_game=mull_game, open_taps=open_taps,
                               prev_single_pip_sum=prev_single_pip_sum, charge_fns=charge_fns,
                               turn_watch=turn_watch):
@@ -299,8 +317,8 @@ def collect_rollout(pairing, n_games, horizon, rng, device="cpu", record=True, g
                                 fixed_table = agents[seat].deck_ctx[1]
                                 if prev_action_idx < len(fixed_table) and fixed_table[prev_action_idx][0].startswith("Tap"):
                                     open_taps[seat].append((len(game_buffers[seat]), 1))
-                            game_buffers[seat].add(*pending[seat], reward, False)
-                        pending[seat] = dr.ppo_entry
+                            game_buffers[seat].add(*pending[seat], reward, False, memory=pending_mem[seat])
+                        pending[seat], pending_mem[seat] = dr.ppo_entry, dr.memory
                     prev_single_pip_sum[seat] = current_sum
                 return None if dr.is_pass else dr.executor
 
@@ -335,6 +353,12 @@ def collect_rollout(pairing, n_games, horizon, rng, device="cpu", record=True, g
 
             starting_idx = rng.randint(0, 1)
             event_log = [] if game_logs is not None else None
+            # THE RECORD SWITCH: the engine keeps the public game record only
+            # when an agent of this game reads it (a memory network's
+            # SeatAgent), so a baseline-only game runs with record_log None,
+            # exactly as before the record existed. getattr: not every agent
+            # type defines uses_record.
+            record_log = [] if any(getattr(a, "uses_record", False) for a in agents) else None
             stratify = None
             if stratify_0land_pct > 0.0 or stratify_7land_pct > 0.0:
                 recorded_seats = [s for s in (0, 1) if record_as[s] is not None]
@@ -349,7 +373,7 @@ def collect_rollout(pairing, n_games, horizon, rng, device="cpu", record=True, g
                 choose_action=choose_action, horizon=horizon, combat_enabled=True, event_log=event_log,
                 on_mana_burn=on_mana_burn if wants_mana_mistake else None,
                 on_single_pip_burn=on_single_pip_burn if wants_single_pip_hook else None,
-                stratify=stratify,
+                stratify=stratify, record_log=record_log,
             )
             # TRAINING-ONLY bookkeeping stamped onto state (like on_mana_burn
             # above), read by collect_rollout_league's on_game_end so a
@@ -380,7 +404,7 @@ def collect_rollout(pairing, n_games, horizon, rng, device="cpu", record=True, g
                         continue
                     if pending[seat] is not None:  # terminal flush for this seat's last real decision
                         reward = _reward_for(state, seat, reward_fns[seat], horizon, True)
-                        game_buffers[seat].add(*pending[seat], reward, True)
+                        game_buffers[seat].add(*pending[seat], reward, True, memory=pending_mem[seat])
                     # Winner-only mana burn: spend this seat's banked
                     # charges iff it won; on a loss they're simply dropped
                     # (bit-for-bit identical to burning nothing -- a

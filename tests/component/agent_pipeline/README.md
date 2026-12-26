@@ -5,7 +5,8 @@ as Q2 to Q6 are under Method notes.
 
 **Contract.** (A) the PPO update's maths equals an independent reference; (B) what rollouts record is lossless, attributed to the
 right seat and bucket, and legal under its own mask, in process and across the worker boundary; (C) the league pool weights and
-books opponents correctly; (D) schedules are keyed on cumulative games, so a split run behaves as one; (E) rollback restores
+books opponents correctly; (D) schedules are keyed on cumulative games, so a split run behaves as one (the mulligan nets' cadence is
+session-local: Method notes); (E) rollback restores
 exactly the named snapshot and a session killed at any checkpoint write resumes; (G) the statistics decisions rest on are right;
 (H) configs and entry points are valid; (I) the loop measurably learns on a task with a known optimum.
 
@@ -26,7 +27,11 @@ exactly the named snapshot and a session killed at any checkpoint write resumes;
 | `tests/unit/evaluation/test_statistics_reference.py`, `test_history_ladder.py` | Wilson, z, MDE, trend, verdicts vs scipy and by simulation (coverage, false-positive rate, power); the age ladder |
 | `tests/unit/scripts/test_training_configs.py` | every key in every config is one a launcher reads; ranges; distinct leagues; the CLI spec |
 | `test_metrics_schema.py` | a real session writes exactly the documented fields |
-| `test_probe.py` | the policy-movement probe on real games: well-formed distributions, batching-independent, save/load, refuses a changed table |
+| `test_probe.py` | the policy-movement probe on real games: well-formed distributions, batching-independent, save/load, refuses a changed table, refuses a memory network (its decisions need the game record) |
+| `test_memory_cache.py` | the memory arm's per-seat record cache equals a full recompute at every decision (atol 1e-5); each cache holds only its own seat's view; with an 8-event window, an event older than the window changes nothing and the oldest one inside it does |
+| `tests/component/training/test_rollout_update_equivalence.py` (its own component; swept here too) | the update's recomputed policy equals the rollout's, memory networks included; the update reads each step's record window and nothing older |
+| `tests/integration/rl_pipeline/test_rollout_parallel.py` (swept here too) | a parallel league rollout runs (a smoke test); a memory network's record tapes cross the worker boundary, one per episode |
+| `test_record_switch.py` | a game keeps the engine's record (`record_log=[]`) exactly when one of its agents has memory; a memory agent given no record raises at its first real decision |
 | `test_pins.py` | golden pins: network parameter names/shapes, checkpoint and snapshot keys, every metrics kind's fields (`pins.json`; **regeneration needs the owner's sign-off**) |
 | `tests/unit/test_pipeline_ledger.py` | every public function/class of the pipeline is named by a test |
 
@@ -46,6 +51,10 @@ Owner decisions of 2026-11-12: (Q2) a resumed run need only restore the saved st
 loss); (Q4) tests may use `scipy`; (Q5) `ppo_update` keeps its last-minibatch numbers and ADDS `*_mean` fields; (Q6) a stored
 action its own mask forbids raises. Reference implementations
 are written from the maths, not copied from the code under test; the independence limit (same author) is the usual one.
+One schedule is session-local (`league_runner._mulligan_flush_due`): the mulligan nets step every `MULLIGAN_UPDATE_EVERY` = 8
+iterations of a session and on its last, so nothing is dropped, and a split run has one session's mulligan steps only if each
+part but the last is a multiple of 8 iterations long; the memory arm's gate runs 56 for this (coordinator, 2026-12-26, under
+the owner's delegation).
 
 **Cost.** ~4.5 min for the component plus the unit files it lists. **Planted bugs.** `mutations.py`
 (`python tests/support/mutation_sweep.py agent_pipeline`). **Not built / deferred.** A real `coverage` measurement (the package is

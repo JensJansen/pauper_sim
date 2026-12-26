@@ -7,6 +7,7 @@ import torch
 
 from rl.model.arch import pad_token_batch
 from rl.model.deck import previous_pointer_inputs
+from rl.model.record_tokens import pad_tapes, window
 
 
 def _compute_gae(rewards_, values_, dones_, gamma, gae_lambda):
@@ -46,6 +47,38 @@ def _pack_episodes(episodes, widest_board, max_token_rows):
     if cur:
         chunks.append(cur)
     return chunks
+
+
+def _record_windows(buf, bounds, memory_events):
+    """A memory net's record window for every transition, as int64 arrays over the buffer: (lo, hi, now).
+
+    buf.memory[i] is transition i's (tape, now): the seat's RecordTape and the count of enabled record events it had seen
+    at that decision (rl.decision.agent's DecisionResult.memory). Every step of an episode holds the SAME tape object,
+    which by update time holds the whole game, so a step reads only its window: the tokens of the newest memory_events
+    events before its own `now` (record_tokens.window), never a later one. lo and hi index the episode's own tape."""
+    memory = getattr(buf, "memory", None)
+    if memory is None or len(memory) != len(buf) or any(m is None for m in memory):
+        raise ValueError("ppo_update: a memory network's buffer needs every transition's (tape, now) in buf.memory "
+                         "(collected by its SeatAgent, with the game record on)")
+    now = np.array([m[1] for m in memory], dtype=np.int64)
+    lo, hi = np.empty_like(now), np.empty_like(now)
+    for s, e in bounds:
+        tape = memory[s][0]
+        assert all(memory[i][0] is tape for i in range(s + 1, e)), \
+            f"ppo_update: transitions {s}..{e - 1} are one episode but hold more than one record tape"
+        lo[s:e], hi[s:e] = window(tape, now[s:e], memory_events)
+    return lo, hi, now
+
+
+def _chunk_memory(encoder, tapes, lo, hi, now, device):
+    """One chunk's RecordMemory: its episodes' tapes padded together (pad_tapes) and embedded WITH grad -- the record's
+    token MLP and the shared card embedding train through it -- for steps whose windows are lo, hi and query positions
+    now ([n_seq, steps], the chunk's grids). Each chunk embeds its records once; its steps read their windows through the
+    memory block's band mask. Padded per chunk, not once per update like the state tokens: a paid CSR cannot be sliced
+    to a subset of episodes by indexing."""
+    batch = pad_tapes(tapes, device)
+    lo, hi, now = (torch.as_tensor(a, device=device) for a in (lo, hi, now))
+    return encoder.record_memory(encoder.embed_record(batch), batch.pad, lo, hi, now)
 
 
 def _ratio_terms(new_logp, old_logp, adv, valid, clip_range):
@@ -125,6 +158,15 @@ def ppo_update(net, optimizer, buf, device, n_epochs=4, batch_size=64, gamma=0.9
 
     On CUDA the allocator's cache is released before returning (see the comment at the end of this function).
 
+    THE MEMORY REPLAY (net.encoder.memory; a baseline net never reaches any of it). Each transition carries its seat's
+    record tape and the decision's `now` (buf.memory, see _record_windows); every step of an episode holds the same tape.
+    Once per update, every transition's window [lo, hi) over its tape is found (record_tokens.window, memory_events).
+    Then each chunk pads its episodes' tapes, embeds them once with grad, and builds a RecordMemory whose lo, hi and now
+    grids come from the chunk's idx_grid (a ragged episode's padded steps repeat its last step, and `valid` masks them);
+    the encoder reads it through the memory block's band mask, so every step sees exactly the window it saw while
+    playing. On CUDA that block runs only the memory-efficient attention kernel and raises if it is unavailable
+    (rl.model.arch: the math fallback costs ~1.9 GB a chunk, and on Windows an overflow spills silently into system RAM).
+
     Raises ValueError if any stored action is not legal in its own stored mask: that is a recording bug upstream (a
     mask captured at the wrong moment, an index off at the fixed/pointer boundary), and training on it would be
     training on actions the agent did not take."""
@@ -164,9 +206,12 @@ def ppo_update(net, optimizer, buf, device, n_epochs=4, batch_size=64, gamma=0.9
         # episode rather than dropping transitions.
         bounds.append((start_idx, total))
     episodes = np.arange(len(bounds))
+    if net.encoder.memory:  # per-transition record windows, once (see THE MEMORY REPLAY above)
+        lo_all, hi_all, now_all = _record_windows(buf, bounds, net.encoder.memory_events)
     assert max_token_rows is None or max_token_rows > 0, f"max_token_rows must be a positive number or None, got {max_token_rows!r}"
     n_fixed = net.non_targeting_head.out_features
-    # Everything per-transition is built ONCE here and indexed per minibatch.
+    # Everything per-transition is built ONCE here and indexed per minibatch
+    # (a memory net's record tapes excepted: _chunk_memory pads them per chunk).
     # The encoder re-runs every minibatch/epoch (it trains), but its INPUTS
     # never change: re-padding them from Python lists every minibatch x epoch
     # was ~40% of the update's wall time (measured). Padding to the whole
@@ -258,7 +303,12 @@ def ppo_update(net, optimizer, buf, device, n_epochs=4, batch_size=64, gamma=0.9
                 features = features_all[mb_t, :max_tokens]
                 key_padding_mask = pad_all[mb_t, :max_tokens]
                 side_flag = features[:, :, -1]
-                mine_summary, theirs_summary, token_reps = net.encoder(vocab_idx, features, key_padding_mask, side_flag)
+                memory = None
+                if net.encoder.memory:  # this chunk's records, in its episode-major row order
+                    memory = _chunk_memory(net.encoder, [buf.memory[s_i][0] for s_i, _e_i in chunk], lo_all[idx_grid],
+                                           hi_all[idx_grid], now_all[idx_grid], device)
+                mine_summary, theirs_summary, token_reps = net.encoder(vocab_idx, features, key_padding_mask, side_flag,
+                                                                       memory=memory)
 
                 # n_fixed read off the net directly, never inferred from
                 # mask_length - token_count (a zero-token entry pads to one

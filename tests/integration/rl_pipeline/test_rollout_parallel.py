@@ -1,17 +1,24 @@
 """Tests for rl.training.rollout_parallel: the ProcessPoolExecutor multiprocessing
 plumbing for league rollout collection (collect_rollout_league_parallel and
 its worker, _league_rollout_worker)."""
+import pickle
 import shutil
 import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
+import torch
 
+from rl.league.league_runner import build_deck_net
 from rl.model.arch import SetTransformer
 from rl.model.deck import DeckNetwork
+from rl.model.record_tokens import RecordTape
 from rl.roster import build_pool
+from rl.training import rollout_parallel as rp
+from rl.training.ppo import ppo_update
 from rl.training.rollout_parallel import collect_rollout_league_parallel
+from rl.training.train import RolloutBuffer
 
 HORIZON = 20
 
@@ -66,3 +73,44 @@ def test_collect_rollout_league_parallel_smoke():
         "still never fire here, proving the boundary crossing didn't accidentally also cross the seat-count guard"
     )
     print(f"rl.training.rollout_parallel collect_rollout_league_parallel smoke test: OK ({(time.time() - t0) * 1000:,.0f}ms)")
+
+
+def test_a_memory_networks_record_tapes_cross_the_worker_boundary_one_per_episode():
+    """The memory arm: a memory network's transitions carry (tape, now), and every step of a seat's episode holds the
+    same RecordTape. A process pool pickles a worker's whole result once, so pickle's memo ships each tape once: the main
+    process gets back one shared tape per episode (pickling the result here stands in for the process boundary). The
+    merged buffer then replays through ppo_update's memory path with the policy the worker played (zero learning rate:
+    any KL is replay disagreement)."""
+    deck = "mono_red_madness"
+    _decklists, vocab, _deck_ctxs, fixed_tables = build_pool()
+    torch.manual_seed(0)
+    # n_heads = d_model // 16: the worker rebuilds the encoder from the state dict, which implies the head count by d_model
+    encoder = {"d_model": 32, "n_heads": 2, "n_layers": 1, "dim_feedforward": 64, "memory": True}
+    net = build_deck_net(vocab.size, len(fixed_tables[deck]), (24, 24), encoder)
+    state_dict = {k: v.detach().cpu().clone() for k, v in net.state_dict().items()}
+    tmp_dir = tempfile.mkdtemp()
+    try:
+        result = rp._league_rollout_worker(deck, {deck: state_dict}, {deck: (24, 24)}, "deploy_reward_v6", tmp_dir,
+                                           HORIZON, 2, 1234)
+    finally:
+        shutil.rmtree(tmp_dir)
+    entries_by_deck, _mull, _logs, played, _outcomes = pickle.loads(pickle.dumps(result))
+    assert played == 2
+    entries = entries_by_deck[deck]
+    assert all(len(entry) == 9 for entry in entries), "an entry is the 8 transition fields, then its memory"
+    buf = rp._extend_buffer_from_entries(RolloutBuffer(), entries)
+    ends = [i + 1 for i, done in enumerate(buf.done) if done]
+    episodes = list(zip([0, *ends[:-1]], ends))
+    assert len(episodes) == 4, "a one-deck roster plays mirrors: two games, two seats each"
+    tapes = []
+    for start, end in episodes:
+        tape = buf.memory[start][0]
+        assert isinstance(tape, RecordTape) and tape.n_tokens > 0
+        assert all(m[0] is tape for m in buf.memory[start:end]), "every step of an episode holds the episode's one tape"
+        assert all(0 < m[1] <= tape.n_events for m in buf.memory[start:end])
+        tapes.append(tape)
+    assert len({id(t) for t in tapes}) == 4, "each episode has its own tape"
+    net.train()
+    out = ppo_update(net, torch.optim.SGD(net.parameters(), lr=0.0), buf, "cpu", n_epochs=1, batch_size=64,
+                     target_kl=None)
+    assert out[3] < 1e-6, f"the merged buffer's replay disagrees with the worker's play: approx_kl={out[3]:.2e}"
