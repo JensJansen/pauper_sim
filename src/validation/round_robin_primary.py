@@ -18,15 +18,29 @@ separate file. See write_league_json's own docstring on why that embedded
 "games" key is excluded from the small, git-committed webapp mirror
 (the stats page never reads it, and a full round robin's games can be hundreds of
 MB) while staying in the real, local checkpoints/ copy untouched.
+
+The replay site's review set comes from these games too: each pairing's first
+REPLAY_GAMES_PER_PAIRING games go to the webapp's
+logs/replays/<league>/round_robin_review_<N>games.json (webapp_publish.sync keeps
+each league's newest 10 and pushes them). They are exactly the games a separate
+2-game round robin would play on the same seed -- a chunk's seed is
+(seed, decks, chunk index) and its size never changes its first games
+(evaluation.play.matchup_seed) -- so none are played twice. Skipped when the
+webapp isn't checked out, or for a league outside checkpoints/ (a test's
+throwaway dir), the same guard webapp_mirror.mirror_json applies.
 """
 import time
 from collections import defaultdict
 
 from evaluation.roundrobin import run_round_robin
+from rl.league.league_runner import _write_event_log
+from webapp_publish import mirror as webapp_mirror
 
 from . import _common
 
 NAME = "primary_vs_primary_round_robin"
+REPLAY_NAME = "primary_round_robin_review"  # the replay file's meta "check", unchanged since it was its own check
+REPLAY_GAMES_PER_PAIRING = 2
 
 
 def deck_win_totals(decks, by_pairing):
@@ -109,4 +123,28 @@ def run(ctx):
         wr = t["wins"] / t["games"] if t["games"] else float("nan")
         _common.append_metric(ctx, kind=NAME, deck=d, games=t["games"], wins=t["wins"], win_rate=wr)
 
-    return {"pairings": len(by_pairing), "games": len(game_logs), "elapsed_ms": elapsed_ms, "wrote": write_path}
+    return {"pairings": len(by_pairing), "games": len(game_logs), "elapsed_ms": elapsed_ms, "wrote": write_path,
+            "replay": write_replay(ctx, decks, game_logs, game_pairings, elapsed_ms)}
+
+
+def write_replay(ctx, decks, game_logs, game_pairings, elapsed_ms):
+    """Each pairing's first REPLAY_GAMES_PER_PAIRING games into the webapp's replay folder (see the module
+    docstring). Returns the path written, or None when skipped."""
+    # Module-attribute access (not `from webapp_publish.mirror import WEBAPP_DIR`) so a test's
+    # monkeypatch.setattr(webapp_mirror, "WEBAPP_DIR", ...) is seen here.
+    if webapp_mirror._real_league_name(ctx.primary_league_dir) is None or not webapp_mirror.webapp_ready():
+        return None
+    per_pairing = min(REPLAY_GAMES_PER_PAIRING, ctx.games_per_check)
+    seen = defaultdict(int)
+    logs, pairings = [], []
+    for ev, pair in zip(game_logs, game_pairings):  # a pairing's games are contiguous and in play order
+        if seen[pair] < per_pairing:
+            seen[pair] += 1
+            logs.append(ev)
+            pairings.append(pair)
+    path = webapp_mirror.review_replay_path(ctx.primary_league_name, ctx.cumulative_games)
+    meta = {"check": REPLAY_NAME, "primary_league": ctx.primary_league_name, "decks": decks,
+            "games_per_pairing": per_pairing, "seed": ctx.seed, "cumulative_games": ctx.cumulative_games,
+            "elapsed_ms": elapsed_ms}
+    _write_event_log(str(path), logs, meta, game_pairings=pairings)
+    return str(path)

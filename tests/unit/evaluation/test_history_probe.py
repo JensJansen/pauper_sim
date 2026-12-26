@@ -1,4 +1,5 @@
-"""Snapshot-history addressing, the history sweeps' designs, and the policy probe's arithmetic."""
+"""Snapshot-history addressing (ids to games, the age ladder a periodic check may use, archive/), the deck listing,
+the history sweeps' designs, and the policy probe's arithmetic and table fingerprint."""
 import json
 import math
 
@@ -7,6 +8,9 @@ import pytest
 
 from evaluation import AgentRef, Matchup, history, play, probe
 from evaluation import cli_history as retro_sweep
+from evaluation.matchups import available_decks
+
+G = history.GAMES_PER_SNAPSHOT
 
 
 def _league(tmp_path, n_snapshots=4, decks=("d1", "d2"), games_per_snapshot=history.GAMES_PER_SNAPSHOT):
@@ -50,9 +54,34 @@ def test_history_at_ages_takes_the_nearest_snapshot_and_dedupes(tmp_path):
     assert history.at_ages(league, "d1", [500])[0][1] == 2
 
 
-def test_agent_ref_names_and_distinguishes_snapshots():
-    a, b = AgentRef("elves", "x/league", "t", 5), AgentRef("elves", "x/league", "t", 6)
-    assert a != b and a.name == "t/elves@5" and AgentRef("elves", "x/league").name == "league/elves"
+def test_at_ages_labels_a_distinct_final_snapshot_final(tmp_path):
+    out = history.at_ages(_league(tmp_path, 10, decks=("elves",)), "elves", [3 * G + 5, "final"])
+    assert out == [(str(3 * G + 5), 2, 3 * G), ("final", 9, 10 * G)]
+
+
+def test_ladder_points_keep_only_rungs_two_intervals_older_than_the_agent(tmp_path):
+    league = _league(tmp_path, 20, decks=("elves",))
+    current = 20 * G
+    pts = history.ladder_points(league, "elves", current, [G, 5 * G, 10 * G, 18 * G, 19 * G, 20 * G])
+    games = [g for g, _sid in pts]
+    assert games == sorted(games) and all(g <= current - 2 * G for g in games)
+    assert max(games) == 18 * G, "a rung closer than two intervals would be the agent against itself"
+
+
+def test_ladder_points_drop_duplicate_snapshots_and_stop_at_the_first_too_young_rung(tmp_path):
+    league = _league(tmp_path, 20, decks=("elves",))
+    pts = history.ladder_points(league, "elves", 20 * G, [5 * G, 5 * G + 3, 10 * G, 100 * G, 12 * G])
+    assert [sid for _g, sid in pts] == sorted({sid for _g, sid in pts}) and len(pts) == 2
+
+
+def test_available_decks_lists_decks_with_a_live_checkpoint_sorted(tmp_path):
+    for name, live in (("zeta", True), ("alpha", True), ("noweights", False)):
+        (tmp_path / name).mkdir()
+        if live:
+            (tmp_path / name / "live.pt").write_bytes(b"x")
+    (tmp_path / "progress.json").write_text("{}")
+    assert available_decks(str(tmp_path)) == ["alpha", "zeta"]
+    assert available_decks(str(tmp_path / "missing")) == []
 
 
 def test_play_chunk_loads_the_snapshot_each_side_names(monkeypatch):
@@ -100,3 +129,10 @@ def test_probe_selects_only_developed_states_with_a_real_choice():
     assert not probe._selected((probe.MID_TURN - 1, probe.MID_PERMANENTS), mask3)  # opening
     assert not probe._selected((probe.MID_TURN, probe.MID_PERMANENTS - 1), mask3)  # empty board
     assert not probe._selected((probe.MID_TURN, probe.MID_PERMANENTS), mask2)  # two options: forced or a coin flip
+
+
+def test_table_fingerprint_changes_with_a_label_or_its_order_and_ignores_the_closures():
+    a = [("Pass", None, None), ("Cast Bolt", None, None)]
+    assert probe.table_fingerprint(a) == probe.table_fingerprint([("Pass", lambda s: 1, lambda s: 2), ("Cast Bolt", 0, 0)])
+    assert probe.table_fingerprint(a) != probe.table_fingerprint(a[::-1])
+    assert probe.table_fingerprint(a) != probe.table_fingerprint([("Pass", None, None), ("Cast Burst", None, None)])

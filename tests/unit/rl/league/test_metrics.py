@@ -27,7 +27,7 @@ def test_an_unregistered_kind_is_written_anyway_but_warns_once(tmp_path, capsys,
 
 
 def test_every_kind_the_code_emits_is_registered():
-    emitted = {c.NAME for c in validation.CHECKS if c.NAME != "primary_round_robin_review"}  # the review check writes no metric
+    emitted = {c.NAME for c in validation.CHECKS}
     for folder in ("src/validation", "src/rl"):
         for path in (_REPO / folder).rglob("*.py"):
             emitted |= set(re.findall(r'kind="([a-z_]+)"', path.read_text(encoding="utf-8")))

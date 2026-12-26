@@ -23,7 +23,7 @@ TEST_PATHS = [
     f"{U}/rl/league/test_pfsp_reference.py", f"{U}/rl/league/test_schedules_properties.py",
     f"{U}/rl/league/test_runner_helpers.py", f"{U}/rl/league/test_league.py", f"{U}/rl/test_rewards.py",
     f"{U}/rl/decision/test_agent_helpers.py", f"{U}/rl/model/test_mulligan_update_reference.py",
-    f"{U}/evaluation/test_statistics_reference.py", f"{U}/evaluation/test_history_ladder.py",
+    f"{U}/evaluation/test_statistics_reference.py", f"{U}/evaluation/test_history_probe.py",
     f"{U}/scripts/test_config_loader.py", f"{U}/scripts/test_training_configs.py",
     f"{AP}/test_worker_equivalence.py", f"{AP}/test_rollout_invariants.py", f"{AP}/test_learning_signal.py",
     f"{AP}/test_pins.py", f"{AP}/test_resume_rollback.py", f"{AP}/test_metrics_schema.py", f"{AP}/test_probe.py",

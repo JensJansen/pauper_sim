@@ -1,5 +1,5 @@
-"""evaluation/: pairings, seeds, win counting and statistics (fast), plus play over real tiny leagues (slow)."""
-import math
+"""evaluation/: pairings, seeds and win counting (fast), plus play over real tiny leagues (slow). The statistics are
+test_statistics_reference.py, against scipy."""
 import random
 from pathlib import Path
 from concurrent.futures import ProcessPoolExecutor
@@ -9,8 +9,7 @@ import pytest
 import torch
 
 import evaluation
-from evaluation import (AgentRef, Matchup, Tally, cross, diff_interval, gauntlet, head_to_head, play_matchups,
-                        round_robin, tally, wilson_interval)
+from evaluation import AgentRef, Matchup, cross, gauntlet, head_to_head, play_matchups, round_robin
 from evaluation import play
 from rl.league import league_runner
 
@@ -22,33 +21,6 @@ def _fake_league(tmp_path, name, decks):
         (tmp_path / name / d).mkdir(parents=True)
         (tmp_path / name / d / "live.pt").write_text("x")
     return str(tmp_path / name)
-
-
-# ---- stats ----------------------------------------------------------------------------------------------
-
-def test_tally_scores_a_timeout_as_half_a_win_and_adds():
-    t = Tally(wins=6, ties=2, games=10) + Tally(wins=1, ties=0, games=10)
-    assert (t.wins, t.ties, t.games) == (7, 2, 20) and t.score == 0.4
-
-
-def test_tally_sums_results_from_either_side():
-    rs = [SimpleNamespace(a_wins=3, b_wins=5, no_winner=2, games=10), SimpleNamespace(a_wins=1, b_wins=1, no_winner=0, games=2)]
-    assert tally(rs, "a") == Tally(4, 2, 12) and tally(rs, "b") == Tally(6, 2, 12)
-
-
-def test_wilson_interval_matches_known_values():
-    lo, hi = wilson_interval(Tally(50, 0, 100))
-    assert lo == pytest.approx(0.4038, abs=1e-3) and hi == pytest.approx(0.5962, abs=1e-3)
-    lo, hi = wilson_interval(Tally(0, 0, 20))  # never leaves [0, 1], unlike the normal interval
-    assert lo == 0.0 and 0.0 < hi < 0.2
-    assert math.isnan(wilson_interval(Tally())[0])
-
-
-def test_diff_interval_is_centred_on_the_difference_and_shrinks_with_games():
-    d, lo, hi = diff_interval(Tally(60, 0, 100), Tally(50, 0, 100))
-    assert d == pytest.approx(0.1) and lo < d < hi and (lo + hi) / 2 == pytest.approx(d)
-    _, lo2, hi2 = diff_interval(Tally(600, 0, 1000), Tally(500, 0, 1000))
-    assert hi2 - lo2 < hi - lo
 
 
 # ---- pairings -------------------------------------------------------------------------------------------
@@ -65,10 +37,12 @@ def test_designs_enumerate_the_expected_pairings(tmp_path):
     assert gauntlet(a, b, subject_decks=["d1"], field_decks=["d4"]) == [Matchup(AgentRef("d1", a), AgentRef("d4", b))]
 
 
-def test_agent_ref_normalizes_the_path_and_names_by_label():
+def test_agent_ref_normalizes_the_path_and_names_by_label_and_snapshot():
     r = AgentRef("elves", "some/dir/../league", "S")
     assert r.league_dir.endswith("league") and ".." not in r.league_dir and r.name == "S/elves"
     assert AgentRef("elves", "x/league").name == "league/elves"
+    a, b = AgentRef("elves", "x/league", "t", 5), AgentRef("elves", "x/league", "t", 6)
+    assert a != b and a.name == "t/elves@5"
 
 
 def test_matchup_seed_ignores_where_the_agents_live_but_not_the_pairing_or_chunk():

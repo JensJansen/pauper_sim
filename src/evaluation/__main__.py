@@ -1,14 +1,14 @@
 """python -m evaluation <command> ...   (run from src/)
 
-  strength   gauntlet / head2head / roundrobin between agents from any checkpoint directories   (cli_strength.py)
   history    matrix / field: strength over a league's archived snapshots                         (cli_history.py)
   probe      record / run / report: policy movement on a fixed set of mid-game decisions         (cli_probe.py)
 
-`python -m evaluation <command> --help` shows that command's own options."""
+`python -m evaluation <command> --help` shows that command's own options. For two arms head to head, see
+analysis/eval/compare_arms.py; other designs are a few lines over evaluation.play_matchups."""
 import importlib
 import sys
 
-COMMANDS = {"strength": "cli_strength", "history": "cli_history", "probe": "cli_probe"}
+COMMANDS = {"history": "cli_history", "probe": "cli_probe"}
 
 
 def main(argv=None):

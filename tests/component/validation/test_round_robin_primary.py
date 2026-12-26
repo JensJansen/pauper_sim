@@ -1,5 +1,6 @@
-"""Self-check for validation.round_robin_primary. Marked slow: real game
-engine + torch, same as round_robin_training's own tests."""
+"""Self-check for validation.round_robin_primary, including the review replay it
+writes into the webapp. Marked slow: real game engine + torch, same as
+round_robin_training's own tests."""
 from support.paths import SRC
 import json
 
@@ -66,6 +67,34 @@ def test_embeds_one_games_entry_per_game_aligned_with_pairings(tmp_path, monkeyp
     embedded_pairs = {(g["deck_a"], g["deck_b"]) for g in games}
     aggregate_pairs = {(p["deck_a"], p["deck_b"]) for p in payload["pairings"]}
     assert embedded_pairs == aggregate_pairs
+    # A league outside checkpoints/ (this test's tmp dir, from the mirror's point of view) never reaches the webapp.
+    assert result["replay"] is None
+
+
+def test_review_replay_is_each_pairings_first_two_games(tmp_path, monkeypatch, fake_webapp):
+    """The webapp's review replay holds each pairing's first REPLAY_GAMES_PER_PAIRING games of the check's own
+    games, in order, under the name the replay site and webapp_publish.sync expect; nothing played twice."""
+    monkeypatch.chdir(_SRC_DIR)
+    decklists, vocab, deck_ctxs, fixed_tables = _real_build_pool(vocab_path=str(tmp_path / "vocab.json"))
+    _save_fixed_checkpoints(tmp_path, vocab, fixed_tables, ["rakdos_madness", "dmir_terror"])
+    ctx = _make_ctx(tmp_path, monkeypatch, ["rakdos_madness", "dmir_terror"], games_per_check=3, cumulative_games=4200)
+
+    result = round_robin_primary.run(ctx)
+
+    assert result["games"] == 9
+    replay_path = fake_webapp.parent / "replays" / "primary" / "round_robin_review_4200games.json"
+    assert result["replay"] == str(replay_path)
+    doc = json.loads(replay_path.read_text())
+    assert doc["meta"]["check"] == "primary_round_robin_review" and doc["meta"]["games_per_pairing"] == 2
+    played = json.loads((tmp_path / "primary" / "checks" / "primary_vs_primary_round_robin_4200games.json")
+                        .read_text())["games"]
+    first_two = [g for i, g in enumerate(played) if i % 3 < 2]  # a pairing's 3 games are contiguous
+    assert [(g["deck_a"], g["deck_b"], g["events"]) for g in doc["games"]] == \
+        [(g["deck_a"], g["deck_b"], g["events"]) for g in first_two]
+    assert not (tmp_path / "primary" / "checks" / "primary_round_robin_review_4200games.json").exists()
+
+    monkeypatch.setattr(round_robin_primary.webapp_mirror, "webapp_ready", lambda: False)
+    assert round_robin_primary.write_replay(ctx, ["rakdos_madness"], [], [], 0.0) is None
 
 
 def test_deck_win_totals_leave_out_mirrors():

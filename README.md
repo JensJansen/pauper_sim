@@ -54,7 +54,7 @@ different jobs and are kept apart on purpose:
 | `rl/league` (`league_runner`) | what is training doing right now? | every iteration, inside training | writes `metrics.jsonl` (`ppo`, `mulligan`, `session_start`) |
 | `validation/` | is the league getting stronger? | in-run, every `checks_cadence_pct` of `total_games` (called by `run_training_pipeline.py`) | writes `checks/*.json` + `metrics.jsonl`, mirrors to the web app |
 | `evaluation/` | how strong is agent X against agent Y, from ANY checkpoint dirs? | on demand (`python -m evaluation ...`), and as the engine the checks use | reads checkpoints/snapshots; plays games; no training-loop coupling |
-| `analysis/` | one-off research scripts (mulligan retraining, snapshot transitivity, `report_metrics.py`) | on demand | read-only over `checkpoints/` |
+| `analysis/` | experiment launchers, probes and one-off research scripts (`report_metrics.py`, `compare_arms.py`, ...) | on demand | read-only over existing leagues |
 | `webapp_publish/` | get the data in front of the web app | called by the writers above | writes into the `src/webapp` submodule |
 
 Rule of thumb: `validation/` checks are thin wrappers that call `evaluation/`
@@ -134,7 +134,9 @@ src/
                              a check that raises).
     _common.py               ValidationContext + shared net-loading/output-
                              writing/metrics.jsonl helpers every check uses.
-    round_robin_primary.py   primary_vs_primary_round_robin.
+    round_robin_primary.py   primary_vs_primary_round_robin, and the review replay
+                             (2 games/pairing of its own) it writes to the webapp's
+                             logs/replays/<league>/.
     round_robin_training.py  primary_vs_training_round_robin (full cross product).
     mulligan_audit.py        mulligan_audit (per-deck + league rollup).
     strength_history.py      strength_history: current agents vs their own and
@@ -143,9 +145,6 @@ src/
                              fixed probe suite (evaluation/probe.py).
     progress_indicator.py    progress_indicator: the report-only label (IMPROVING /
                              CHURNING / STUCK / FLAT / WARMUP) built from the two above.
-    round_robin_review.py    primary_round_robin_review (2 games/pairing, for
-                             human review -- writes to the webapp's own
-                             logs/replays/<league>/, not checkpoints/).
   evaluation/              Strength evaluation of agents from ANY checkpoint
                            directories (AgentRef = deck + league dir), so the two
                            sides can come from different leagues/training arms:
@@ -158,15 +157,12 @@ src/
                            agents round-robin, used by run_league --eval and the
                            validation round robins), verdicts.py (the shared "is it
                            still improving" rule: series verdicts + the per-tick
-                           progress label). CLI: `python -m evaluation strength|history|probe`
-                           (cli_strength.py: gauntlet / head2head / roundrobin over
-                           arbitrary checkpoint dirs; cli_history.py: `matrix` and
-                           `field` over a league's archived snapshots; cli_probe.py:
-                           `record` / `run` the policy-movement probe); see
-                           "Evaluating agents" below.
+                           progress label). CLI: `python -m evaluation history|probe`
+                           (cli_history.py: `matrix` and `field` over a league's
+                           archived snapshots; cli_probe.py: `record` / `run` the
+                           policy-movement probe); see "Evaluating agents" below.
   analysis/                Inspection and experiment tools. None modifies an existing
-                           league's live.pt/mulligan.pt (mulligan_retrain/ writes a new
-                           mulligan_bootstrap*.pt); the experiment launchers
+                           league's live.pt/mulligan.pt; the experiment launchers
                            (run_best_response.py, run_lr_decay.py, branch_league.py) create
                            and train NEW leagues.
                            Run from src/, e.g.
@@ -175,11 +171,6 @@ src/
       report_metrics.py       Plain-text summary of a league's metrics.jsonl; --timing LOG [--baseline-logs
                                ...] [--iterations 0-51] compares a run's iteration times with the
                                baselines' and their 1.5x stop (the 5k-game health gate).
-      run_snapshot_round_robin.py
-                               Round robin among a deck's own snapshots — Bradley-
-                               Terry Elo + residual vs noise floor. A retrospective,
-                               whole-run analysis (not per-checkpoint), so it stays
-                               a standalone tool rather than a validation/ check.
       run_best_response.py     Best-response diagnostic: trains a from-scratch agent for one deck against the
                                other decks' frozen final agents (checkpoints/br_<deck>/). With --exploit, P4's
                                exploitability measurement: the league's own agent trains on against every frozen
@@ -217,16 +208,6 @@ src/
                                seat's deck, and reads three targets only the record holds (revealed hand
                                cards, Brainstorm's top card, the opponent's last-turn casts) from the GRU
                                output with logistic regressions; --stage play|fit|all, a JSON verdict.
-    mulligan_retrain/        Rebuilding the mulligan model against a frozen main
-                             policy — an open investigation.
-      train_mulligan.py        --opponent-mode twin | self-mirror: two ablations
-                               probing the same collapse-to-always-keep failure
-                               mode. Config-file driven (--config, same "extends"
-                               precedence as run_league.py).
-      _mulligan_common.py      Shared net-loading/land-audit/probe-hand helpers
-                               (validation/mulligan_audit.py extends
-                               audit_land_counts from here with per-deck
-                               attribution rather than reimplementing it).
   webapp/                  GIT SUBMODULE (github.com/JensJansen/pauper-sim-replay)
                            — `git submodule update --init` after a plain clone.
                            frontend/ (the React app, built with npm) + app.py
@@ -637,12 +618,8 @@ a single umbrella covering every mid-run quality/stats question, in one
 place, easy to extend (add a module to `validation/`, register it in
 `validation/__init__.py`'s `CHECKS` list). A check that raises is logged
 and skipped; training itself is never aborted by a bad check.
-`primary_round_robin_review` (below) is the one exception to `checks_games`
--- it ignores `ctx.games_per_check` and always plays a small, fixed 2
-games/pairing, since it exists for human review rather than a
-statistically-meaningful win rate.
 
-Seven checks today (the last three are the *history checks*, described after the list):
+Six checks today (the last three are the *history checks*, described after the list):
 - **`primary_vs_primary_round_robin`** — every training deck plays every
   other, mirrors included, on current live weights. A deck's recorded win
   rate is its record against the *other* decks (mirror games are played and
@@ -654,7 +631,15 @@ Seven checks today (the last three are the *history checks*, described after the
   directly in the webapp's replay viewer — see "Replay viewer" below.
   `write_league_json` strips that key before mirroring into the webapp
   submodule's small, git-committed copy (the stats page never reads it, and a
-  full round robin's games can be hundreds of MB).
+  full round robin's games can be hundreds of MB). The replay site gets a
+  small review set instead: each pairing's first 2 games, written straight
+  into the webapp submodule's own `logs/replays/<league>/`
+  (`round_robin_review_<N>games.json`, meta `check` `primary_round_robin_review`), so
+  it shows up in the replay viewer's file tree automatically. They are the
+  very games a 2-game round robin would play on the same seed (a chunk's size
+  never changes its first games), so none is played twice. Only each league's
+  newest 10 are kept (see "Automatic publishing"). Skipped when `src/webapp`
+  isn't a checked-out submodule, or for a league outside `checkpoints/`.
 - **`primary_vs_training_round_robin`** — the FULL cross product against an
   independently-trained **training league** -- every primary deck vs every
   training-league deck, not just same-name pairs. A genuinely external
@@ -678,16 +663,6 @@ Seven checks today (the last three are the *history checks*, described after the
   hands covering every land count 0-7 on demand, filling in the buckets
   natural self-play rarely or never draws. Both report keep/mulligan rate
   plus an entropy figure for the decision.
-- **`primary_round_robin_review`** — the odd one out: a full primary-vs-primary
-  round robin (mirrors included, same pairing set as `primary_vs_primary_round_robin`
-  above) at a small, **fixed** 2 games/pairing, purely so a human has fresh
-  real games to page through. Writes nothing under `checkpoints/` and no
-  `metrics.jsonl` line -- its only output is a full event log dropped
-  straight into the webapp submodule's own `logs/replays/<league>/`
-  (`round_robin_review_<N>games.json`), so it shows up in the
-  replay viewer's file tree automatically. Only each league's newest 10 are kept (see "Automatic
-  publishing"). A clean no-op (skipped, not fatal) when `src/webapp` isn't a
-  checked-out submodule.
 
 **History checks** (`strength_history`, `policy_movement`, `progress_indicator`;
 report only -- they never stop or change training). They answer "is the league
@@ -730,8 +705,8 @@ stamped with the games/deck count at that cadence point
 (`<check>_<games>games.json`) and never overwritten, so a whole run's
 history stays on disk. Each check also drops a compact per-deck summary
 into `metrics.jsonl` (`kind` matching the check's own name above) for
-`report_metrics.py`'s existing trend tooling -- except `primary_round_robin_review`,
-which (see above) writes only to the webapp's `logs/replays/`, nothing here.
+`report_metrics.py`'s existing trend tooling (the review replay is a file in the webapp's
+`logs/replays/`, not a metric).
 
 ### Run manifest (`rl/league/manifest.py`)
 
@@ -849,32 +824,26 @@ the cross-directory questions instead -- is arm L1 as strong as arm S? is today'
 `elves` better than last month's? -- because an agent is just a deck plus the
 directory its `live.pt`/`mulligan.pt` sit in.
 
-Run the commands below from `src/`.
-
-```
-python -m evaluation strength gauntlet --subject S=DIR_S --subject L1=DIR_L1 --field DIR_START --games 200
-python -m evaluation strength head2head --a S=DIR_S --b L1=DIR_L1 --games 200
-python -m evaluation strength roundrobin --league DIR
-```
-
-Play is greedy by default (`--sampled` samples from the policy), `--workers`
-spreads it over processes (results never depend on the worker count), and
-`--out` writes every matchup's raw counts. A game's starting player is a
-per-game coin flip, so neither side is systematically on the play. Every score is
-`wins + 0.5 * timeouts` over games, shown with a Wilson 95% interval. Each
-chunk's seed depends only on the seed, the two deck names and the chunk index --
-not on the directories -- so variants of one deck face identical deals against
-the same opponent (a paired comparison), and `gauntlet` reports each later
-subject's score difference from the first with a 95% interval. The same pieces
-are importable (`from evaluation import AgentRef, gauntlet, play_matchups`) for
-designs the CLI does not cover, e.g. a hand-built reference field.
+Two arms head to head at matched snapshot ids, pooled over decks, is
+`analysis/eval/compare_arms.py`. Other designs are a few lines over the library
+(`from evaluation import AgentRef, gauntlet, play_matchups`): `gauntlet`
+(subjects against a field), `head_to_head` (one deck from two directories),
+`round_robin` (every pair from one directory, mirrors included) and `cross`.
+Play is greedy by default (`greedy=False` samples from the policy), an executor
+spreads it over processes (results never depend on the worker count), and a
+game's starting player is a per-game coin flip, so neither side is
+systematically on the play. Every score is `wins + 0.5 * timeouts` over games,
+with a Wilson 95% interval (`evaluation.stats`). Each chunk's seed depends only
+on the seed, the two deck names and the chunk index -- not on the directories --
+so variants of one deck face identical deals against the same opponent (a paired
+comparison), and `stats.diff_interval` puts a 95% interval on their difference.
 
 **Training history.** Every snapshot a deck ever took is kept (the active window
 plus `archive/`), one per `snapshot_every * games_per_iteration` games per deck
 (192 for every league in `training_configs/`), so a finished run can be evaluated at any earlier age
 with no extra storage: an `AgentRef` takes an optional `snapshot` id, and
 `evaluation.history` maps ids to games trained (`(id + 1) * 192`, checked
-against `progress.json`). Two sweeps build on it:
+against `progress.json`). Two sweeps build on it (run from `src/`):
 
 ```
 python -m evaluation history matrix --league DIR --games 100   # each age vs every older age

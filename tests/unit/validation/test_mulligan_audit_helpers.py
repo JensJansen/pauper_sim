@@ -1,15 +1,15 @@
-"""Self-check for _mulligan_common.audit_land_counts's per-deck attribution
-extension -- the shared land-count/keep-rate reconstruction
-validation.mulligan_audit depends on. Backward compatibility (no
-deck_by_game_seat) is pinned too, since train_mulligan.py still relies on
-that flat shape unchanged.
+"""Self-check for validation.mulligan_audit's helpers: audit_land_counts'
+per-deck land-count/keep-rate reconstruction from event logs, the entropy
+scale, and the sculpted probe hands (build_probe_hands_sampled,
+probe_land_count_stats). mulligan_audit.run() end to end is
+tests/component/validation/test_mulligan_audit.py.
 """
 from support.paths import SRC
 
 import pytest
 
 import game as game_module
-from analysis.mulligan_retrain._mulligan_common import (
+from validation.mulligan_audit import (
     _binary_entropy_bits, audit_land_counts, build_probe_hands_sampled, probe_land_count_stats,
 )
 from rl.model.arch import SetTransformer
@@ -36,16 +36,16 @@ def _game(seat, hand_lands, chosen, p_keep, winner=None):
     return events
 
 
-def test_unbucketed_matches_the_pre_extension_flat_shape():
+def test_a_kept_hand_is_bucketed_by_deck_and_land_count_with_its_result():
     games = [_game(0, 2, chosen=0, p_keep=0.8, winner=0)]  # kept, 2 lands, seat 0 wins
-    result = audit_land_counts(games)
-    assert result == {2: {"kept": 1, "mulliganed": 0, "keep_probs": [0.8],
-                          "entropy_bits": [pytest.approx(0.7219280948873623)], "wins": 1, "losses": 0}}
+    result = audit_land_counts(games, deck_by_game_seat=[{0: "elves"}])
+    assert result == {"elves": {2: {"kept": 1, "mulliganed": 0, "keep_probs": [0.8],
+                                    "entropy_bits": [pytest.approx(0.7219280948873623)], "wins": 1, "losses": 0}}}
 
 
 def test_mulliganed_hand_is_never_scored_for_win_loss():
     games = [_game(0, 0, chosen=1, p_keep=0.1, winner=1)]  # mulliganed, 0 lands
-    result = audit_land_counts(games)
+    result = audit_land_counts(games, deck_by_game_seat=[{0: "elves"}])["elves"]
     assert result[0]["kept"] == 0
     assert result[0]["mulliganed"] == 1
     assert result[0]["wins"] == 0 and result[0]["losses"] == 0
@@ -62,8 +62,7 @@ def test_bucketed_attributes_each_seat_to_its_own_deck():
 def test_bucketed_excludes_a_seat_absent_from_the_map():
     """The caller's way to filter out an opponent-league seat in a
     cross-league game: only seat 0 is present in the map here, so seat 1's
-    decision must not appear anywhere in the result -- not under any deck,
-    not even unbucketed."""
+    decision must not appear anywhere in the result, under any deck."""
     seat0 = {"kind": "zone_move", "active_idx": 0, "reason": "draw", "to_zone": "hand", "cards": [LAND, SPELL]}
     seat0_decision = {"kind": "decision_weights", "active_idx": 0, "network": "mulligan_keep", "chosen_index": 0,
                       "candidates": [{"fixed_label": "Keep", "probability": 0.6}]}
@@ -88,9 +87,9 @@ def test_mulligan_bottom_removes_a_card_from_the_reconstructed_hand():
          "candidates": [{"fixed_label": "Keep", "probability": 0.5}]},
         {"kind": "game_over", "winner": 0},
     ]
-    result = audit_land_counts([events])
-    assert result == {1: {"kept": 1, "mulliganed": 0, "keep_probs": [0.5],
-                          "entropy_bits": [pytest.approx(1.0)], "wins": 1, "losses": 0}}
+    result = audit_land_counts([events], deck_by_game_seat=[{0: "elves"}])
+    assert result == {"elves": {1: {"kept": 1, "mulliganed": 0, "keep_probs": [0.5],
+                                    "entropy_bits": [pytest.approx(1.0)], "wins": 1, "losses": 0}}}
 
 
 def test_binary_entropy_bits_extremes_and_midpoint():
@@ -114,7 +113,7 @@ def test_build_probe_hands_sampled_is_deterministic_and_respects_land_count(monk
         for tokens in hands:
             n_lands = sum(1 for row in tokens if row[0] in land_indices)
             assert n_lands == lc
-    # seeded -> identical hands every call, same as build_probe_hands' fixed-target rationale
+    # seeded -> identical hands every call, so cadence points are compared on the same hands
     assert [[t[0] for t in hand] for hands in probes_a.values() for hand in hands] == \
            [[t[0] for t in hand] for hands in probes_b.values() for hand in hands]
 

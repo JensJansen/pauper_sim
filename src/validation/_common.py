@@ -11,7 +11,6 @@ from dataclasses import dataclass, field
 
 from repo_paths import CHECKPOINTS_DIR
 from rl import checkpoint as ckpt_io
-from rl.decision.agent import SeatAgent
 from rl.league.league_runner import _append_metric, build_deck_net
 from rl.model.mulligan import MulliganNet
 from webapp_publish.mirror import mirror_json
@@ -144,9 +143,9 @@ def append_metric(ctx, **fields):
 
 def load_deck_net(league_dir, name, vocab, fixed_table):
     """One deck's current live DeckNetwork + MulliganNet, eval mode, read
-    from league_dir/<name>/{live,mulligan}.pt. Shared by every check that
-    needs a deck's current weights -- eval only ever needs inference, so no
-    optimizer is loaded."""
+    from league_dir/<name>/{live,mulligan}.pt, for mulligan_audit's probe
+    hands (the round robins load through evaluation.play) -- inference only,
+    so no optimizer is loaded."""
     live_path = f"{league_dir}/{name}/live.pt"
     net = build_deck_net(vocab.size, len(fixed_table), ckpt_io.trunk_hidden_from_deck_checkpoint(live_path),
                          ckpt_io.encoder_from_deck_checkpoint(live_path))
@@ -157,8 +156,3 @@ def load_deck_net(league_dir, name, vocab, fixed_table):
     mnet.eval()
     return net, mnet
 
-
-def load_agent(league_dir, name, vocab, deck_ctx, fixed_table):
-    """A ready-to-play SeatAgent for one deck's current live weights."""
-    net, mnet = load_deck_net(league_dir, name, vocab, fixed_table)
-    return SeatAgent(net, mnet, deck_ctx)

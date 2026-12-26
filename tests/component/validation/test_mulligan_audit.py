@@ -1,5 +1,5 @@
 """Self-check for validation.mulligan_audit.run(): end-to-end, real game
-engine + torch, same pattern as test_round_robin_review.py's own tests --
+engine + torch, same pattern as test_round_robin_primary.py's own tests --
 mulligan_audit needs a loaded MulliganNet for its probe-hand pass, not just
 parsed game logs. Pins the by_land_count/probe_hands split between
 write_deck_json (keeps them) and append_metric (drops them, see the
@@ -23,7 +23,7 @@ SPELL = "Llanowar Elves"
 def _game(seat, hand_lands, chosen, p_keep, winner):
     """One synthetic game: `seat` draws hand_lands lands plus one spell,
     makes a single mulligan_keep decision, then ends. Same shape
-    tests/unit/scripts/test_mulligan_common.py's own _game helper builds -- audit_land_counts
+    tests/unit/validation/test_mulligan_audit_helpers.py's own _game helper builds -- audit_land_counts
     only parses these events, it doesn't need them to match the attributed
     deck's real decklist."""
     cards = [LAND] * hand_lands + [SPELL]

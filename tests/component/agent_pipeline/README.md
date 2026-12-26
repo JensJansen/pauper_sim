@@ -24,7 +24,7 @@ exactly the named snapshot and a session killed at any checkpoint write resumes;
 | `tests/unit/rl/league/test_pfsp_reference.py`, `test_schedules_properties.py`, `test_runner_helpers.py` | exact PFSP weight, sampling frequencies, key round trip, corrupt stats file fails loudly; snapshot cadence over any session split, mulligan flush cadence, schedules, `progress.json` bookkeeping, flush and snapshot helpers |
 | `test_resume_rollback.py` | `run_rollback` exactness, reversibility, refusal and dry-run; a session killed at each checkpoint write leaves a resumable directory with `progress.json` never ahead |
 | `tests/unit/rl/decision/test_agent_helpers.py`, `tests/unit/rl/model/test_mulligan_update_reference.py` | padded masks, Pass test, all-False failure; the mulligan REINFORCE step vs a reference |
-| `tests/unit/evaluation/test_statistics_reference.py`, `test_history_ladder.py` | Wilson, z, MDE, trend, verdicts vs scipy and by simulation (coverage, false-positive rate, power); the age ladder |
+| `tests/unit/evaluation/test_statistics_reference.py`, `test_history_probe.py` | Wilson, z, MDE, trend, verdicts vs scipy and by simulation (coverage, false-positive rate, power); the age ladder |
 | `tests/unit/scripts/test_training_configs.py` | every key in every config is one a launcher reads; ranges; distinct leagues; the CLI spec |
 | `test_metrics_schema.py` | a real session writes exactly the documented fields |
 | `test_probe.py` | the policy-movement probe on real games: well-formed distributions, batching-independent, save/load, refuses a changed table, refuses a memory network (its decisions need the game record) |

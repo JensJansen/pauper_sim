@@ -20,6 +20,7 @@ def test_wilson_interval_equals_scipys(wins, n):
     ref = sp.binomtest(wins, n).proportion_ci(confidence_level=0.95, method="wilson")
     lo, hi = wilson_interval(Tally(wins, 0, n))
     assert lo == pytest.approx(ref.low, abs=1e-5) and hi == pytest.approx(ref.high, abs=1e-5)
+    assert 0.0 <= lo <= hi <= 1.0, "never leaves [0, 1], unlike the normal interval -- 0 and n wins included"
     p, vlo, vhi = V.wilson(wins, n)
     assert p == wins / n and vlo == pytest.approx(max(0.0, ref.low), abs=1e-5) and vhi == pytest.approx(min(1.0, ref.high), abs=1e-5)
 
@@ -88,9 +89,10 @@ def test_min_detectable_effect_shrinks_with_n_and_is_one_without_games():
     assert sizes[1] == pytest.approx(sizes[0] / 2) and sizes[2] == pytest.approx(sizes[1] / 2)
 
 
-def test_diff_interval_is_the_normal_interval_for_a_difference_of_proportions():
-    d, lo, hi = diff_interval(Tally(60, 0, 100), Tally(45, 0, 100))
-    se = math.sqrt(0.6 * 0.4 / 100 + 0.45 * 0.55 / 100)
+@pytest.mark.parametrize("n", [100, 1000])
+def test_diff_interval_is_the_normal_interval_for_a_difference_of_proportions(n):
+    d, lo, hi = diff_interval(Tally(60 * n // 100, 0, n), Tally(45 * n // 100, 0, n))
+    se = math.sqrt(0.6 * 0.4 / n + 0.45 * 0.55 / n)  # so it narrows as 1/sqrt(n)
     assert d == pytest.approx(0.15) and lo == pytest.approx(0.15 - 1.959964 * se) and hi == pytest.approx(0.15 + 1.959964 * se)
 
 

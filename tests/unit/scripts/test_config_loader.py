@@ -1,5 +1,5 @@
-"""Self-check for config_loader.load_config -- the shared "extends" resolver
-run_league.py and analysis/mulligan_retrain/train_mulligan.py both use.
+"""Self-check for config_loader.load_config -- the "extends" resolver
+run_league.py uses.
 Stdlib-only, like the module itself, so this needs no torch import.
 """
 import json
