@@ -8,7 +8,8 @@ Where things stand. Update it when any of these change.
 - **Running:** the memory arm's runs (`experiments/2026-12-24_memory_record.md`), from 2026-12-26 13:51: run 1 to
   49,920 games per deck, then run 2 from scratch, each followed by its quality probes. Queued by
   `logs/memory_2026-12-25/run_memory.ps1 -Stage rest`; each step is logged in `logs/memory_2026-12-25/queue.log`. Due
-  about midday on 2026-12-27. Training uses all 6 workers: run nothing heavy until it ends.
+  about 10:00 to 11:00 on 2026-12-27 (run 2 on 10 workers, run 1 on 6; the CPU has 6 cores, 12 threads). Run
+  nothing heavy until it ends.
 - **Replay site** (owner, 2026-12-26; a lean run publishes nothing itself): the two baselines' round robins, 20 games
   each, since 2026-12-26. When run 1 ends, `logs/memory_2026-12-25/publish_replays.py` adds its own and its stats, on
   the same seeds: every set deals the same hands, so only the agents' play differs.

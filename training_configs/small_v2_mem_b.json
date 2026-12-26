@@ -1,7 +1,8 @@
 {
-  "_note": "The memory arm's second run (two runs per arm, as for the baselines small_v2 and small_v2_b): small_v2_b.json exactly, plus the same encoder key as small_v2_mem.json (memory true, memory_events and memory_kinds at their defaults). Launch it the same way, after small_v2_mem finishes (the machine trains one run at a time): python analysis/eval/run_lr_decay.py --config ../training_configs/small_v2_mem_b.json --lean 520 --lr-start 2e-4 --lr-end 2e-5 --decay-games 49920.",
+  "_note": "The memory arm's second run (two runs per arm, as for the baselines small_v2 and small_v2_b): small_v2_b.json exactly, plus the same encoder key as small_v2_mem.json (memory true, memory_events and memory_kinds at their defaults), and n_workers 10 instead of 6 (owner, 2026-12-26, so the run ends sooner: wall clock only -- every game samples its opponent from the pool as it stood when the round was submitted, outcomes are recorded only after all workers return, and the runs are unseeded, so the split of the 96 games over workers changes nothing training does). Launch it the same way, after small_v2_mem finishes (the machine trains one run at a time): python analysis/eval/run_lr_decay.py --config ../training_configs/small_v2_mem_b.json --lean 520 --lr-start 2e-4 --lr-end 2e-5 --decay-games 49920.",
   "extends": "small_v2_b.json",
   "league_name": "small_v2_mem_b",
+  "n_workers": 10,
   "encoder": {
     "memory": true
   }

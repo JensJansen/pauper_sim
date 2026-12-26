@@ -34,10 +34,13 @@ def test_build_deck_net_without_encoder_is_the_default_setransformer():
 
 
 def test_the_memory_configs_are_their_baselines_plus_the_memory_key():
-    for name, base, league in (("small_v2_mem.json", "small_v2.json", "small_v2_mem"),
-                               ("small_v2_mem_b.json", "small_v2_b.json", "small_v2_mem_b")):
+    """Plus one difference that changes only the wall clock: run 2 plays on 10 workers, not 6 (owner, 2026-12-26; see
+    its _note)."""
+    for name, base, league, workers in (("small_v2_mem.json", "small_v2.json", "small_v2_mem", 6),
+                                        ("small_v2_mem_b.json", "small_v2_b.json", "small_v2_mem_b", 10)):
         cfg, base_cfg = (load_config(REPO / "training_configs" / n) for n in (name, base))
         assert (cfg.pop("league_name"), cfg.pop("encoder"), "encoder" in base_cfg) == (league, {"memory": True}, False)
+        assert (cfg.pop("n_workers"), base_cfg.pop("n_workers")) == (workers, 6)
         del base_cfg["league_name"]
         assert {k: v for k, v in cfg.items() if k != "_note"} == {k: v for k, v in base_cfg.items() if k != "_note"}
 

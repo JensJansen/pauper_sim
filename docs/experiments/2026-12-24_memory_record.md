@@ -138,6 +138,9 @@ experiment, the opponent's hand as an auxiliary target (`../ROADMAP.md`).
 - Configs: `training_configs/small_v2_mem.json` and `small_v2_mem_b.json`, the baselines' `small_v2.json` and
   `small_v2_b.json` with one encoder key, `memory: true` (`memory_events` 512 and `memory_kinds` at their defaults).
   The same learning-rate decay as the baselines, 2e-4 to 2e-5 over 49,920 games per deck.
+- Workers: run 2 plays on 10, not 6 like run 1 and the baselines (owner, 2026-12-26, so it ends sooner). Only the
+  wall clock changes: each game draws its opponent from the pool as the round found it, outcomes are recorded once
+  every worker has returned, and the runs are unseeded. Its iteration times are not comparable with the gate's.
 - Launch: `logs/memory_2026-12-25/run_memory.ps1` (gitignored), `-Stage gate` (run 1's first 56 iterations), then
   `-Stage rest`: run 1's remaining 464 iterations and its quality probes (snapshot ids 26, 52, 104, 208, 259 and the
   live networks), then run 2 from scratch (520 iterations) and its quality probes. No policy movement: probe sets
