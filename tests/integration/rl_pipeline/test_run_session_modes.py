@@ -322,6 +322,42 @@ def test_overlap_collect_session_trains_like_a_normal_one(tmp_path):
     assert all(r["games"] == 2 and r["buffer_size"] > 0 for r in ppo)
 
 
+def test_a_session_with_games_in_flight_trains_like_a_normal_one_and_records_it(tmp_path):
+    """collect_in_flight reaches the batched collector on both collection paths (in process, and the worker pool with
+    and without overlap) and session_start records it."""
+    for n, kw in enumerate(({}, {"executor": InProcessExecutor(), "n_workers": 2},
+                            {"executor": InProcessExecutor(), "n_workers": 2, "overlap_collect": True})):
+        records = _session(tmp_path / str(n), iters=2, gpi=3, checkpoint_rate=0.5, collect_in_flight=3, **kw)
+        assert records[0]["kind"] == "session_start" and records[0]["collect_in_flight"] == 3, kw
+        ppo = _ppo(records)
+        assert sorted((r["iteration"], r["deck"]) for r in ppo) == [(i, d) for i in range(2) for d in sorted(ROSTER)]
+        assert all(r["games"] == 3 and r["buffer_size"] > 0 for r in ppo), kw
+
+
+def test_games_in_flight_reach_the_collector_on_every_path(tmp_path, monkeypatch):
+    """Every league collection call of a session gets the session's collect_in_flight."""
+    from rl.training import rollout_parallel
+    seen = []
+    real = league_runner.collect_rollout_league
+
+    def spy(*a, **kw):
+        seen.append(kw.get("in_flight"))
+        return real(*a, **kw)
+
+    monkeypatch.setattr(league_runner, "collect_rollout_league", spy)  # the in-process path
+    monkeypatch.setattr(rollout_parallel, "collect_rollout_league", spy)  # the worker's (InProcessExecutor: this process)
+    _session(tmp_path / "a", gpi=2, collect_in_flight=4)
+    _session(tmp_path / "b", gpi=2, executor=InProcessExecutor(), n_workers=2, collect_in_flight=4)
+    assert seen and set(seen) == {4}, seen
+
+
+def test_games_in_flight_need_an_unlogged_league_session(tmp_path):
+    for kw in ({"collect_in_flight": 0}, {"collect_in_flight": 2, "game_logs": []},
+               {"collect_in_flight": 2, "matchup": ("elves", "boggles")}):
+        with pytest.raises(AssertionError, match="collect_in_flight"):
+            _session(tmp_path, **kw)
+
+
 def test_overlap_collect_needs_a_worker_pool_and_no_matchup(tmp_path):
     with pytest.raises(AssertionError, match="overlap_collect"):
         _session(tmp_path, overlap_collect=True)

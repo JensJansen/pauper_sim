@@ -125,6 +125,10 @@ def main():
     n_workers = args.n_workers if args.n_workers is not None else run_cfg.get("n_workers", 6)
     checkpoint_rate = args.checkpoint_opponent_rate if args.checkpoint_opponent_rate is not None else run_cfg.get("checkpoint_opponent_rate", 0.0)
     pfsp = args.pfsp if args.pfsp is not None else run_cfg.get("pfsp", True)
+    collect_in_flight = args.collect_in_flight if args.collect_in_flight is not None else run_cfg.get("collect_in_flight", 1)
+    if collect_in_flight > 1 and (matchup is not None or game_logs is not None):
+        print(f"Note: collect_in_flight={collect_in_flight} ignored: --matchup and --log play one game at a time.")
+        collect_in_flight = 1
 
     # Sizing: --matchup counts by --games; --n-iterations forces an exact
     # size (a debug escape hatch that still advances the league's cumulative
@@ -205,6 +209,8 @@ def main():
         # validated so a bad device name or missing CUDA fails at
         # startup, not mid-session.
         "device": _resolve_device(args.device or run_cfg.get("device", "cpu")),
+        # Games each collection worker keeps in flight (P7's batched collector); 1 = one at a time.
+        "collect_in_flight": collect_in_flight,
     }
 
     sequential = matchup is not None or n_workers <= 1  # matchup uses collect_rollout directly (no worker path)

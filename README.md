@@ -504,6 +504,8 @@ Each deck's live net/optimizer persists in
 
 Key flags:
 - `--n-workers` — parallel rollout processes (default 6).
+- `--collect-in-flight` — games each rollout process keeps in flight (default 1;
+  the run config's `collect_in_flight`). See below.
 - `--snapshot-every` — iterations between registering a snapshot of every
   deck and checkpointing live nets (default 20).
 - `--total-games` (with `--league-config`, e.g.
@@ -529,6 +531,16 @@ data for PPO's ratio/clip to absorb; measured, it cost no detectable learning fo
 wall time (`docs/PLAN.md` section 5), so `small_league.json` turns it on; the code default stays `false`. A round
 is only prefetched across an iteration boundary when no mulligan flush or snapshot
 is due there. Needs `n_workers > 1`.
+
+`collect_in_flight` (default `1`, read by both launchers, `--collect-in-flight` on
+`run_league.py`) is the number of games each collection worker keeps in flight
+(`rl/training/batched.py`, P7): their waiting decisions go through one forward
+per network. `1` plays one game at a time, exactly as before. Above 1 it changes
+only collection speed and which specific games are played (each game has its own
+seeds), not what training sees on average: the networks, rewards, pool and update
+are the same, and the logits match one game at a time within 1e-5
+(`docs/experiments/2026-12-27_p7_throughput.md`). `--matchup` and `--log` always play
+one game at a time.
 
 `--games-per-iteration` isn't a flag — defaults to `max(1, n_workers)`,
 overridable via the run-config's `games_per_iteration`.
@@ -602,7 +614,7 @@ Not exposed as CLI flags: `--games-per-iteration` (derived) and the PPO
 minibatch ramp (`rl.training.train.batch_size_for_iteration`'s own 4->16
 episode defaults).
 
-Kept as real per-run decisions: `--total-games`, `--n-workers`,
+Kept as real per-run decisions: `--total-games`, `--n-workers`, `--collect-in-flight`,
 `--checkpoint-opponent-rate`, `--games`/`--seed`, `--n-iterations` (a debug
 escape hatch), `--snapshot-every`/`snapshot_every_games`.
 
@@ -770,6 +782,7 @@ entry per invocation (start and end games/deck, argv).
   - `pfsp_power`: PFSP exponent
   - `stratify_0land_pct`: forced 0-land hand rate
   - `overlap_collect`: collect/update overlapped
+  - `collect_in_flight`: games in flight per collection worker (1: one at a time)
   - `lr / mulligan_lr / gamma / gae_lambda / target_kl / n_epochs / adv_norm_floor / ent_coef / max_token_rows`: PPO hyper-parameters in force
   - `seq_batch_size_start / seq_batch_size_cap`: minibatch ramp
 - `ppo` -- league_runner._run_session (per deck per iteration)

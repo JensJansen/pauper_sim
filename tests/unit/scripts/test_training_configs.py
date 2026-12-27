@@ -62,7 +62,8 @@ def test_values_are_in_range(path):
     for key in ("checkpoint_opponent_rate", "stratify_0land_pct"):
         if key in cfg:
             assert 0.0 <= cfg[key] <= 1.0, key
-    for key in ("n_workers", "games_per_iteration", "snapshot_every_games", "total_games", "checks_games"):
+    for key in ("n_workers", "games_per_iteration", "snapshot_every_games", "total_games", "checks_games",
+                "collect_in_flight"):
         if cfg.get(key) is not None:
             assert isinstance(cfg[key], int) and cfg[key] >= 1, key
     if "device" in cfg:
@@ -111,7 +112,7 @@ def test_an_encoder_override_is_made_of_real_encoder_arguments(path):
 
 def test_the_cli_spec_parses_a_normal_invocation_and_leaves_config_backed_flags_unset():
     args = build_arg_parser().parse_args(["--run-config", "a.json", "--league-config", "b.json"])
-    assert args.n_iterations is None and args.n_workers is None and args.pfsp is None
+    assert args.n_iterations is None and args.n_workers is None and args.pfsp is None and args.collect_in_flight is None
     assert args.checkpoint_opponent_rate is None and args.roster is None and args.device is None
     assert args.games == 50 and args.train_deck_only is False and args.eval is False
 
@@ -121,10 +122,11 @@ def test_the_cli_spec_parses_every_documented_override():
         "--n-iterations", "3", "--snapshot-every", "2", "--n-workers", "4", "--device", "cuda", "--matchup", "elves", "boggles",
         "--games", "7", "--train-deck-only", "--eval", "--sampled", "--seed", "9", "--log", "x.json",
         "--checkpoint-opponent-rate", "0.25", "--no-pfsp", "--league-name", "l", "--roster", "elves,boggles",
-        "--total-games", "100"])
+        "--total-games", "100", "--collect-in-flight", "12"])
     assert (args.n_iterations, args.snapshot_every, args.n_workers, args.device) == (3, 2, 4, "cuda")
     assert args.matchup == ["elves", "boggles"] and args.games == 7 and args.seed == 9
     assert args.pfsp is False and args.checkpoint_opponent_rate == 0.25 and args.total_games == 100
+    assert args.collect_in_flight == 12
 
 
 def test_the_cli_spec_rejects_unknown_flags_and_bad_types():

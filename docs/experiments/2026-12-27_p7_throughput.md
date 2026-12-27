@@ -3,7 +3,7 @@
 **Status:** planned 2026-12-27; the owner answered all ten questions the same day (at the end). The owner, 2026-12-27:
 P7 is the next item to implement, all of it (steps 0 to 6), before any other work; it applies from the next batch of
 training runs. The plan is final: its one condition, the broader bitwise check of the row memo (question 5), passed
-on 2026-12-27 (2,064 games, every one identical). Steps 0 to 2 are done (2026-12-27, results under Steps).
+on 2026-12-27 (2,064 games, every one identical). Steps 0 to 3 are done (2026-12-27, results under Steps).
 
 ## Goal and constraint
 
@@ -321,6 +321,22 @@ it fails, question 8, about 2 hours more).
   so a catch there is a catch by the full sweep too. The row-memo bug is step 4's.
 - Tests: the agent-pipeline component (63), the training component and integration tests (61) pass; the unit tests
   pass but for D-72's test, which fails by design.
+
+**Step 3 results (2026-12-27).** The plumbing, as built:
+- `collect_in_flight` (default 1): a config key both launchers read (`run_league.py` from its run config,
+  `run_training_pipeline.py` from its config; `run_lr_decay.py` hands its config to both, so it needs no change), and
+  `--collect-in-flight` on `run_league.py` (`league_cli_spec.py`). `_run_session(collect_in_flight=1)` puts it in
+  the session context, and every league collection call takes it: in process, through the worker pool, and the
+  overlapped submit. Above 1, `_run_session` refuses a logged session and a matchup (both play one game at a time);
+  `run_league.py` turns it back to 1 for `--matchup` and `--log`, with a note. Not wired:
+  `analysis/eval/run_best_response.py`, which keeps the default.
+- `session_start` records it (`metrics.KINDS`, the README's metrics reference). `pins.json` regenerated under the
+  owner's sign-off (question 7): the diff is that one field and nothing else.
+- Tests: `test_training_configs.py` (the range, the flag), `test_run_training_pipeline.py` (the default and the
+  pass-through), `test_run_session_modes.py` (a session with games in flight trains on all three collection paths
+  and records it; every collection call gets the setting; the refusals). Two planted bugs, both caught: the
+  in-process path dropping the setting, `session_start` not recording it. `test_run_session_modes.py` is now swept
+  with the agent-pipeline component.
 
 **Expected gain.**
 - Batching alone, simulated on real rounds: 1.36 times faster collection.

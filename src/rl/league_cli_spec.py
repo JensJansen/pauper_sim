@@ -32,10 +32,15 @@ def build_arg_parser(description=None):
                               "games-count, independent of games_per_iteration) -- this raw flag is a lower-level "
                               "override. Default 20 if neither is given.")
     parser.add_argument("--n-workers", type=int, default=None, help="Default 6 (run config).")
+    parser.add_argument("--collect-in-flight", type=int, default=None,
+                        help="Games each collection worker keeps in flight, their decisions batched into one forward "
+                             "per network (rl.training.batched). Default 1, one game at a time (or --run-config's "
+                             "collect_in_flight). --matchup and --log always play one at a time.")
     parser.add_argument("--device", type=str, default=None, metavar="cpu|cuda",
                          help="Where the PPO update runs. Default cpu (or --run-config's own `device`). "
                               "Collection is always CPU across n_workers processes regardless -- it is "
-                              "single-game-at-a-time inference, which a GPU cannot help with -- so this moves "
+                              "small-batch inference (one game, or collect_in_flight games, at a time), which a GPU "
+                              "cannot help with -- so this moves "
                               "only the gradient work. Measured 2026-08 on that era's checkpoints: cuda ran "
                               "ppo_update 1.6-2.25x faster with epochs_run identical on both arms, the gap "
                               "widening with buffer size. Checkpoints are always written on CPU, so a league can move between "

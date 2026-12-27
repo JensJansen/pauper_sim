@@ -99,6 +99,7 @@ def _resolve_options(cfg):
     checkpoint_rate = cfg.get("checkpoint_opponent_rate", 0.0)
     stratify_0land_pct = cfg.get("stratify_0land_pct", 0.0)
     overlap_collect = bool(cfg.get("overlap_collect", False))
+    collect_in_flight = cfg.get("collect_in_flight", 1)  # games in flight per collection worker (P7); 1 = one at a time
     create_training_league = bool(cfg.get("create_training_league", False))
     if stratify_0land_pct > 0 and checkpoint_rate <= 0:
         # stratify only ever fires against a frozen-snapshot opponent (see
@@ -129,6 +130,7 @@ def _resolve_options(cfg):
         "checkpoint_rate": checkpoint_rate,
         "stratify_0land_pct": stratify_0land_pct,
         "overlap_collect": overlap_collect,
+        "collect_in_flight": collect_in_flight,
         "pfsp": cfg.get("pfsp", True),
         "pfsp_power": cfg.get("pfsp_power", PFSP_POWER),
         "device": cfg.get("device", "cpu"),
@@ -169,7 +171,7 @@ def _train_to(league_dir, target_games, opts, executor, device, on_chunk=None, c
                     cumulative_games=progress["cumulative_games_per_deck"], ppo_hparams=opts["ppo_hparams"],
                     pfsp_power=opts["pfsp_power"], trunk_hidden=opts["trunk_hidden"], device=device,
                     stratify_0land_pct=opts["stratify_0land_pct"], overlap_collect=opts["overlap_collect"],
-                    encoder=opts["encoder"])
+                    encoder=opts["encoder"], collect_in_flight=opts["collect_in_flight"])
 
         # auto_sizing=False: fixed cadence-sized chunks, not the doubling
         # ladder -- last_batch_size is meaningless here and left untouched.

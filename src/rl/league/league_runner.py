@@ -339,12 +339,13 @@ def _collect_round(ctx, name, mulligan_state_dicts):
             ctx["games_per_iteration"], executor, ctx["n_workers"], ctx["all_trunk_hidden"],
             mulligan_state_dicts, game_logs=ctx["game_logs"], checkpoint_rate=ctx["checkpoint_rate"],
             pfsp=ctx["pfsp"], pfsp_power=ctx["pfsp_power"], stratify_0land_pct=ctx["stratify_0land_pct"],
+            in_flight=ctx["collect_in_flight"],
         )
     return collect_rollout_league(
         name, ctx["cpu_nets"], ctx["cpu_mulligan_nets"], ctx["deck_ctxs"], ctx["decklists"], ctx["pool"],
         ctx["reward_fn"], ctx["horizon"], ctx["games_per_iteration"], ctx["rng"], device="cpu",
         game_logs=ctx["game_logs"], checkpoint_rate=ctx["checkpoint_rate"], pfsp=ctx["pfsp"],
-        stratify_0land_pct=ctx["stratify_0land_pct"],
+        stratify_0land_pct=ctx["stratify_0land_pct"], in_flight=ctx["collect_in_flight"],
     )
 
 
@@ -357,7 +358,8 @@ def _submit_collect_round(ctx, name, mulligan_state_dicts):
         name, ctx["live_nets"], ctx["reward_fn_name"], ctx["league_dir"], ctx["horizon"],
         ctx["games_per_iteration"], ctx["executor"], ctx["n_workers"], ctx["all_trunk_hidden"],
         mulligan_state_dicts, game_logs=ctx["game_logs"], checkpoint_rate=ctx["checkpoint_rate"],
-        pfsp=ctx["pfsp"], pfsp_power=ctx["pfsp_power"], stratify_0land_pct=ctx["stratify_0land_pct"])
+        pfsp=ctx["pfsp"], pfsp_power=ctx["pfsp_power"], stratify_0land_pct=ctx["stratify_0land_pct"],
+        in_flight=ctx["collect_in_flight"])
 
 
 def _gather_collect_round(ctx, futures):
@@ -491,7 +493,7 @@ def _run_session(n_iterations, games_per_iteration, snapshot_every, executor, n_
                   matchup=None, game_logs=None, checkpoint_rate=0.0, roster=None, pfsp=True,
                   cumulative_games=0, ppo_hparams=None,
                   pfsp_power=PFSP_POWER, trunk_hidden=TRUNK_HIDDEN, device="cpu", stratify_0land_pct=0.0,
-                  overlap_collect=False, encoder=None):
+                  overlap_collect=False, encoder=None, collect_in_flight=1):
     # overlap_collect: pipeline the collect and update stages. While the PPO
     # update for round k runs here, the workers already collect round k+1 --
     # from the weights as they stood just BEFORE update k, i.e. one update
@@ -503,10 +505,16 @@ def _run_session(n_iterations, games_per_iteration, snapshot_every, executor, n_
     # nets or a stale snapshot list. Needs a worker pool (executor) and no
     # --matchup.
     #
+    # collect_in_flight: games each collection worker (or the in-process
+    # loop) keeps in flight in league collection, their decisions batched
+    # into one forward per network (P7, rl.training.batched). 1, the
+    # default, plays one game at a time exactly as before. Above 1 needs no
+    # game_logs and no matchup: those play one game at a time.
+    #
     # device: where the nets live, and where ppo_update's gradient work runs.
     # Only the update moves -- collection always runs on CPU (inference over
-    # one game state at a time in worker processes), so eval paths and
-    # workers keep using CPU nets.
+    # one game state at a time, or collect_in_flight games' decisions at once,
+    # in worker processes), so eval paths and workers keep using CPU nets.
     #
     # cumulative_games: this league's games/deck already played before this
     # session started -- batch_size_for_iteration and ent_coef_schedule ramp
@@ -556,6 +564,9 @@ def _run_session(n_iterations, games_per_iteration, snapshot_every, executor, n_
     assert not overlap_collect or (executor is not None and matchup is None), (
         "overlap_collect pipelines the worker-pool collection against the update: it needs an executor and "
         "no matchup")
+    assert collect_in_flight >= 1 and (collect_in_flight == 1 or (game_logs is None and matchup is None)), (
+        f"collect_in_flight={collect_in_flight}: at least 1, and above 1 only for unlogged league collection "
+        "(a logged session and a matchup play one game at a time)")
     # ppo_hparams: partial override of PPO_DEFAULTS. Unknown keys are a hard
     # error, not a silent no-op.
     hp = {**PPO_DEFAULTS, **(ppo_hparams or {})}
@@ -602,7 +613,7 @@ def _run_session(n_iterations, games_per_iteration, snapshot_every, executor, n_
         "all_trunk_hidden": all_trunk_hidden, "game_logs": game_logs,
         "checkpoint_rate": checkpoint_rate, "pfsp": pfsp, "pfsp_power": pfsp_power,
         "stratify_0land_pct": stratify_0land_pct, "games_per_iteration": games_per_iteration,
-        "session": session, "session_path": session_path, "cumulative_games": cumulative_games,
+        "collect_in_flight": collect_in_flight, "session": session, "session_path": session_path, "cumulative_games": cumulative_games,
     }
 
     mode = []
@@ -614,6 +625,8 @@ def _run_session(n_iterations, games_per_iteration, snapshot_every, executor, n_
         mode.append(f"train_decks={train_decks}")
     if overlap_collect:
         mode.append("collect/update OVERLAPPED")
+    if collect_in_flight > 1:
+        mode.append(f"{collect_in_flight} games in flight per worker")
     print(f"League session {session}: n_iterations={n_iterations} games_per_iteration={games_per_iteration} "
           f"snapshot_every={snapshot_every} checkpoint_rate={checkpoint_rate} decks={deck_names} n_workers={n_workers} "
           f"stratify_0land_pct={stratify_0land_pct}"
@@ -628,7 +641,7 @@ def _run_session(n_iterations, games_per_iteration, snapshot_every, executor, n_
                    snapshot_every=snapshot_every, checkpoint_rate=checkpoint_rate,
                    pfsp=pfsp, n_workers=n_workers, horizon=horizon,
                    pfsp_power=pfsp_power, stratify_0land_pct=stratify_0land_pct,
-                   overlap_collect=overlap_collect, **hp)
+                   overlap_collect=overlap_collect, collect_in_flight=collect_in_flight, **hp)
     t0 = time.time()
     total_games = 0
     collect_time_total = 0.0

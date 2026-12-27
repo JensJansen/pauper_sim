@@ -276,6 +276,7 @@
   ],
   "session_start": [
    "checkpoint_rate",
+   "collect_in_flight",
    "games_per_iteration",
    "horizon",
    "lr / mulligan_lr / gamma / gae_lambda / target_kl / n_epochs / adv_norm_floor / ent_coef / max_token_rows",

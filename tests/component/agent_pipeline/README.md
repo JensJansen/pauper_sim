@@ -32,6 +32,7 @@ exactly the named snapshot and a session killed at any checkpoint write resumes;
 | `test_memory_cache.py` | the memory arm's per-seat record cache equals a full recompute at every decision (atol 1e-5); each cache holds only its own seat's view; with an 8-event window, an event older than the window changes nothing and the oldest one inside it does |
 | `tests/component/training/test_rollout_update_equivalence.py` (its own component; swept here too) | the update's recomputed policy equals the rollout's, memory networks included; the update reads each step's record window and nothing older |
 | `tests/integration/rl_pipeline/test_rollout_parallel.py` (swept here too) | a parallel league rollout runs (a smoke test); a memory network's record tapes cross the worker boundary, one per episode |
+| `tests/integration/rl_pipeline/test_run_session_modes.py` (swept here too, for P7's plumbing) | every session mode trains as documented; `collect_in_flight` reaches the collector on the in-process and worker paths, `session_start` records it, and a logged or matchup session refuses it above 1 |
 | `test_record_switch.py` | a game keeps the engine's record (`record_log=[]`) exactly when one of its agents has memory; a memory agent given no record raises at its first real decision |
 | `test_pins.py` | golden pins: network parameter names/shapes, checkpoint and snapshot keys, every metrics kind's fields (`pins.json`; **regeneration needs the owner's sign-off**) |
 | `tests/unit/test_pipeline_ledger.py` | every public function/class of the pipeline is named by a test |

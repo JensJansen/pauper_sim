@@ -29,6 +29,7 @@ TEST_PATHS = [
     f"{AP}/test_pins.py", f"{AP}/test_resume_rollback.py", f"{AP}/test_metrics_schema.py", f"{AP}/test_probe.py",
     f"{AP}/test_record_switch.py", f"{AP}/test_memory_cache.py", f"{AP}/test_batched.py", "tests/integration/rl_pipeline/test_rollout_parallel.py",
     "tests/component/training/test_rollout_update_equivalence.py",
+    "tests/integration/rl_pipeline/test_run_session_modes.py",
 ]
 
 PPO = "rl/training/ppo.py"
@@ -195,4 +196,9 @@ MUTATIONS = [
      'the batched league collection drops the stratified hands'),
     (RP, 'stratify_0land_pct=stratify_0land_pct, in_flight=in_flight,\n    )', 'stratify_0land_pct=stratify_0land_pct,\n    )',
      'the worker plays one game at a time whatever in_flight is'),
+    (LR, 'stratify_0land_pct=ctx["stratify_0land_pct"], in_flight=ctx["collect_in_flight"],\n    )',
+     'stratify_0land_pct=ctx["stratify_0land_pct"],\n    )',
+     "the in-process league collection plays one game at a time whatever collect_in_flight is"),
+    (LR, 'overlap_collect=overlap_collect, collect_in_flight=collect_in_flight, **hp)', 'overlap_collect=overlap_collect, **hp)',
+     'session_start does not record collect_in_flight'),
 ]
