@@ -1,6 +1,13 @@
 """Absolute-quality probes of one league's agents: does the critic
 respond to life totals, does the policy take free lethal and chump when it must, is the value calibrated.
 
+Behavior probes (mode none's seats, read-only, owner 2026-12-27): the share of fresh 7-card hands the greedy mulligan
+choice mulligans, by land count, on the play and on the draw (validation.mulligan_audit's sculpted hands, no games); how often a seat starts an opponent's
+turn holding a counter (COUNTERS) it can't pay for, among turns it controls enough lands to have kept it up; when each
+instant is cast (own or opponent's turn, by step); unspent mana per game, all of it and the part from single-mana taps
+(the avoidable part, game.mana.float_mana's tag); and what Cleansing Wildfire targets (own or opponent's land,
+indestructible or not), reported with no right answer.
+
 Mirror games only (a deck against itself). Seat 0 is the subject; seat 1 is the same net, always greedy. --games games per
 deck, in chunks of 25, on seeds that depend only on (--seed, deck, chunk), so every mode of the full suite plays the SAME
 deals and its results pair game by game with mode none.
@@ -49,12 +56,19 @@ from rl.decision import agent as A
 from rl.league import league_runner
 from rl.model.arch import pad_token_batch
 from rl.model.deck import LIFE_AT, LIFE_FINE_AT
+from rl.model.mulligan import MulliganNet
 from rl.rewards import deploy_reward_v6
 from rl.training.train import _constant_pairing, collect_rollout
+from validation.mulligan_audit import build_probe_hands_sampled, probe_land_count_stats
 
 CHUNK = 25
 SUITES = {"core": ("none",), "full": ("none", "lethal", "chump", "aggro", "sampled", "nomem", "nohidden", "noprev")}
 CREATURE = game.CardType.CREATURE
+# ponytail: the league's counters, by name; add a deck's own when one plays others.
+COUNTERS = ("Counterspell", "Spell Pierce")
+WINDOW = {"untap": "upkeep/draw", "upkeep": "upkeep/draw", "draw": "upkeep/draw", "main1": "main", "main2": "main",
+          "declare_attackers": "combat", "declare_blockers": "combat", "combat_damage": "combat", "end": "end"}
+MULL_VARIANTS = 24  # sculpted hands per land count (mulligan_audit's in-run check uses 6)
 
 
 def _pw(state, p):
@@ -108,6 +122,31 @@ class ProbeAgent(A.SeatAgent):
         super().reset()
         self.attack_win, self.block_win, self.intended, self.values = {}, {}, {}, []
         self.n_sens = 0
+        self.opp_turns, self.seen = {}, []  # _watch's: opponent turn -> held open / tapped out / None; stack entries seen
+        self.casts, self.wildfire = collections.defaultdict(collections.Counter), collections.Counter()
+
+    def _watch(self, state, seat):
+        """Read-only, at every priority `seat` gets (so state.active_idx == seat, which plan_payment reads). Its first
+        priority in an opponent's turn comes before anything of its own untaps, so its mana there is what it kept up.
+        A spell's caster gets priority before the spell can resolve, so every spell it casts is seen on the stack."""
+        own = state.turn_player_idx == seat
+        if not own and state.turn_number not in self.opp_turns:
+            held = [c for c in state.players[seat].hand if c.name in COUNTERS]
+            lands = sum(1 for p in state.players[seat].battlefield if p.card_type is game.CardType.LAND)
+            # ponytail: "could have kept it up" = lands >= the cheapest held counter's mana value; colors not checked.
+            kept = held and lands >= min(sum(c.cast_cost.values()) for c in held)
+            self.opp_turns[state.turn_number] = any(game.plan_payment(state, c.cast_cost) for c in held) if kept else None
+        for e in state.stack:
+            if e["controller"] != seat or not e.get("is_spell", True) or e.get("is_copy") or any(e is s for s in self.seen):
+                continue
+            self.seen.append(e)
+            cd = e["card_def"]
+            if cd.card_type is game.CardType.INSTANT:
+                self.casts[cd.name][f"{'own' if own else 'opp'} {WINDOW[state.phase.value]}"] += 1
+            if cd.name == "Cleansing Wildfire" and e["targets"]:
+                land = e["targets"][0][1]
+                side = "own" if land in state.players[seat].battlefield else "opp"
+                self.wildfire[f"{side} {'indestructible' if land.card_def.extra.get('indestructible') else 'other'}"] += 1
 
     def _ptr(self, dec, perm):
         for i, ident in enumerate(dec.identities):
@@ -213,6 +252,8 @@ class ProbeAgent(A.SeatAgent):
         pend = state.pending_resolution
         if pend is not None and pend["kind"] in A.PREGAME_KINDS:
             return super().decide(state, seat, horizon, device, greedy=greedy)
+        if self.instrument:
+            self._watch(state, seat)
         net = self.main
         hidden, prev_action, prev_pointer = self.hidden.get(seat), self.prev_action.get(seat), self.prev_pointer.get(seat)
         if self.mode == "nomem":
@@ -271,7 +312,12 @@ def play_mirror(subject, opponent, decklist, n_games, seed, horizon=league_runne
             rec["seats"].append({
                 "z": z, "attack": [dict(w, turn=t) for t, w in getattr(ag, "attack_win", {}).items()],
                 "block": [dict(w, turn=t, died_this_turn=(died_turn == t)) for t, w in getattr(ag, "block_win", {}).items()],
-                "values": [dict(v, z=z) for v in getattr(ag, "values", [])]})
+                "values": [dict(v, z=z) for v in getattr(ag, "values", [])],
+                "counter_turns": [t for t in getattr(ag, "opp_turns", {}).values() if t is not None],
+                "instants": {c: dict(w) for c, w in getattr(ag, "casts", {}).items()},
+                "wildfire": dict(getattr(ag, "wildfire", {})),
+                "mana_wasted": state.players[seat].mana_burnt_total,
+                "mana_wasted_single": state.players[seat].mana_burnt_total_single_pip})
         games.append(rec)
 
     pairing = _constant_pairing(agents, [decklist, decklist], [deploy_reward_v6] * 2, [None, None])
@@ -290,12 +336,20 @@ def run_chunk(task):
     torch.set_num_threads(1)
     s = chunk_seed(seed, deck, c)
     torch.manual_seed(s)
-    decklists, _vocab, deck_ctxs, _tables = play._pool()
+    decklists, vocab, deck_ctxs, _tables = play._pool()
     net, mul = play._load(league_dir, deck, snapshot)
     subject = ProbeAgent(net, mul, deck_ctxs[deck], mode, instrument=True)
     opponent = ProbeAgent(net, mul, deck_ctxs[deck], "none", instrument=(mode == "none"))
     games = play_mirror(subject, opponent, decklists[deck], n_games, s)
-    return {"deck": deck, "mode": mode, "chunk": c, "games": games, "stats": dict(subject.stats)}
+    mull = mulligan_table(mul, decklists[deck], vocab) if mode == "none" and c == 0 and isinstance(mul, MulliganNet) else None
+    return {"deck": deck, "mode": mode, "chunk": c, "games": games, "stats": dict(subject.stats), "mulligan": mull}
+
+
+def mulligan_table(mnet, decklist, vocab):
+    """{"play"|"draw": {land count: share mulliganed}}: the greedy choice over MULL_VARIANTS sculpted 7-card hands."""
+    probes = build_probe_hands_sampled(decklist, vocab, n_variants=MULL_VARIANTS)
+    return {side: {lc: st["p_mulligan_mean"] for lc, st in probe_land_count_stats(mnet, probes, scalars=(0.0, flag)).items()}
+            for side, flag in (("play", 1.0), ("draw", 0.0))}
 
 
 def _mean(xs):
@@ -332,6 +386,13 @@ def deck_quality(games):
     lethal = [w for w in att if w["free_lethal"]]
     blk = [w for s in seats for w in s["block"]]
     savable = [w for w in blk if w["savable"]]
+    held = [t for s in seats for t in s["counter_turns"]]
+    instants = collections.defaultdict(collections.Counter)
+    wildfire = collections.Counter()
+    for s in seats:
+        for card, w in s["instants"].items():
+            instants[card].update(w)
+        wildfire.update(s["wildfire"])
     return {
         "games": len(games), "seat_games": len(seats), "n_values": len(vs),
         "critic_life_response": {"mean": _mean([v["v_opp1"] - v["v"] for v in mid]), "n": len(mid)},
@@ -348,6 +409,12 @@ def deck_quality(games):
         "blocks_per_attacker": sum(w["n_blocked"] for w in blk) / max(sum(w["n_attackers"] for w in blk), 1),
         "mean_turns": _mean([g["turns"] for g in games]),
         "zero_attack_share": _mean([w.get("declared_power", 0) == 0 for w in att]),
+        # behavior probes (module docstring)
+        "counter_tapped_out": {"share": _mean([not t for t in held]), "n": len(held)},
+        "instant_timing": {card: dict(w) for card, w in sorted(instants.items())},
+        "wildfire_targets": dict(wildfire),
+        "wasted_mana_per_game": {"all": _mean([s["mana_wasted"] for s in seats]),
+                                 "single_pip": _mean([s["mana_wasted_single"] for s in seats])},
     }
 
 
@@ -358,6 +425,8 @@ def summarize(chunks, suite):
         by[(r["mode"], r["deck"])].append(r)
     decks = sorted({r["deck"] for r in chunks})
     out = {"suite": suite, "decks": {d: deck_quality([g for r in by[("none", d)] for g in r["games"]]) for d in decks}}
+    for d in decks:
+        out["decks"][d]["mulligan_by_lands"] = next((r["mulligan"] for r in by[("none", d)] if r.get("mulligan")), None)
     if suite == "full":
         out["modes"] = {}
         for mode in SUITES["full"]:
@@ -394,6 +463,16 @@ def print_table(summary):
               f" {_f(q['attack_pass_response']['mean'], '+7.3f')} {_f(q['block_done_response']['mean'], '+7.3f')}"
               f" {_f(q['free_lethal']['share'], '7.1%')} {q['fatal_noblocks_per_100']:7.1f} {q['blocks_per_attacker']:7.1%}"
               f" {_f(q['zero_attack_share'], '7.1%')}")
+    print(f"\n{'deck':16s} {'tappedOut':>13} {'waste/g':>7} {'avoid/g':>7}  share mulliganed (greedy) on the play, by lands 0..7")
+    for d, q in summary["decks"].items():
+        t, w, m = q["counter_tapped_out"], q["wasted_mana_per_game"], (q.get("mulligan_by_lands") or {}).get("play", {})
+        mull = " ".join(_f(m.get(lc), ".2f") for lc in range(8)) if m else "-"
+        print(f"{d:16s} {_f(t['share'], '6.1%')} n={t['n']:<4d} {_f(w['all'], '7.2f')} {_f(w['single_pip'], '7.2f')}  {mull}")
+    for d, q in summary["decks"].items():
+        for card, w in q["instant_timing"].items():
+            print(f"  {d} {card}: " + ", ".join(f"{k} {n}" for k, n in sorted(w.items(), key=lambda kv: -kv[1])))
+        if q["wildfire_targets"]:
+            print(f"  {d} Cleansing Wildfire targets: " + ", ".join(f"{k} {n}" for k, n in sorted(q["wildfire_targets"].items())))
     for mode, rows in summary.get("modes", {}).items():
         a = rows["ALL"]
         print(f"  mode {mode:9s} score {_f(a['score']['share'], '.1%')} [{_f(a['score']['lo'], '.1%')}, {_f(a['score']['hi'], '.1%')}]"

@@ -199,7 +199,10 @@ src/
       quality_probe.py         Absolute-quality probes of one league's agents in mirror games (seat 0 the
                                subject, seat 1 the same net greedy): the critic's and the policy's response
                                to a life total set to 1, value-vs-outcome and calibration, free lethal taken,
-                               fatal no-blocks, savable chumps; --suite full adds the override/ablation modes
+                               fatal no-blocks, savable chumps; behavior probes: share mulliganed by land count,
+                               a counter held into the opponent's turn with no mana up for it, each instant's
+                               cast window, unspent mana per game, Cleansing Wildfire's targets (own or
+                               opponent's, indestructible or not); --suite full adds the override/ablation modes
                                (lethal, chump, aggro, sampled, nomem, nohidden, noprev) paired with mode none
                                on the same seeds. A memory network reads its game record in every mode
                                (nomem removes only the GRU's memory).

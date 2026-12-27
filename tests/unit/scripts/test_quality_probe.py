@@ -2,11 +2,13 @@
 
 ProbeAgent.decide duplicates rl.decision.agent._seat_step, so the first test pins that in mode none it plays exactly like
 SeatAgent (same winners, turn counts, actions and values on the same seeds), with a baseline network and with a memory
-network (which reads its game record); the rest pin the summary's schema and the life counterfactual."""
+network (which reads its game record); the rest pin the summary's schema, the behavior probes' board reads (_watch) and
+the life counterfactual."""
 import pytest
 import torch
 
 import analysis.eval.quality_probe as qp
+import game
 from evaluation import play
 from rl.decision.agent import AlwaysKeep, SeatAgent
 from rl.league import league_runner
@@ -67,13 +69,17 @@ def test_the_summary_has_every_metric(world):
         assert q["games"] == 1 and q["seat_games"] == 2 and q["n_values"] > 0, "the probe must sample some decisions"
         assert {"critic_life_response", "critic_self_life_response", "attack_pass_response", "block_done_response",
                 "ev_vs_outcome", "calibration", "residual_by_opp_life", "free_lethal", "fatal_noblocks_per_100",
-                "savable_chump", "blocks_per_attacker", "mean_turns", "zero_attack_share"} <= set(q)
+                "savable_chump", "blocks_per_attacker", "mean_turns", "zero_attack_share", "counter_tapped_out",
+                "instant_timing", "wildfire_targets", "wasted_mana_per_game", "mulligan_by_lands"} <= set(q)
+        assert q["wasted_mana_per_game"]["single_pip"] <= q["wasted_mana_per_game"]["all"]
         assert set(q["residual_by_opp_life"]) == {"1-3", "4-7", "8-12", "13+"}
         assert q["critic_life_response"]["mean"] is None or q["critic_life_response"]["n"] > 0
 
 
 def test_the_full_suite_pairs_every_mode_with_mode_none():
-    g = {"winner": 0, "turns": 9, "seats": [{"z": 1.0, "attack": [], "block": [], "values": []}] * 2}
+    seat = {"z": 1.0, "attack": [], "block": [], "values": [], "counter_turns": [], "instants": {}, "wildfire": {},
+            "mana_wasted": 0, "mana_wasted_single": 0}
+    g = {"winner": 0, "turns": 9, "seats": [seat] * 2}
     lose = dict(g, winner=1)
     chunks = [{"deck": "d", "mode": m, "chunk": 0, "games": [g, lose] if m == "none" else [lose, lose], "stats": {}}
               for m in qp.SUITES["full"]]
@@ -82,6 +88,34 @@ def test_the_full_suite_pairs_every_mode_with_mode_none():
     assert modes["none"]["ALL"]["paired"] == {"n": 2, "flips": 0, "net": 0}
     assert modes["aggro"]["ALL"]["paired"] == {"n": 2, "flips": 1, "net": -1.0}
     assert modes["aggro"]["d"]["score"]["share"] == 0.0
+
+
+def test_watch_reads_kept_up_counters_instant_timing_and_wildfire_targets(world):
+    """_watch on hand-built boards, seat 0 holding a Counterspell: kept up, tapped out, or short of lands (not counted)
+    at the opponent's turn; an instant's window; Cleansing Wildfire's target class; every spell counted once."""
+    from game import scenario
+    net, _decklist, ctx = world
+
+    def board(tapped, islands=2, stack=(), turn_player=1, phase="upkeep"):
+        s = scenario.build(scenario.seat(bf=[("Island", {"tapped": tapped})] * islands + ["Drossforge Bridge"],
+                                         hand=["Counterspell"]), scenario.seat(bf=["Mountain"]), stack=stack)
+        s.active_idx, s.turn_player_idx, s.turn_number, s.phase = 0, turn_player, 3, game.turn.Phase(phase)
+        return s
+
+    for kwargs, want in (({"tapped": False}, [True]), ({"tapped": True}, [False]), ({"tapped": False, "islands": 0}, [])):
+        ag = qp.ProbeAgent(net, AlwaysKeep(), ctx)
+        ag._watch(board(**kwargs), 0)
+        ag._watch(board(tapped=True), 0)  # a later priority in the same turn changes nothing
+        assert [t for t in ag.opp_turns.values() if t is not None] == want, kwargs
+
+    ag = qp.ProbeAgent(net, AlwaysKeep(), ctx)
+    s = board(False, stack=[("Brainstorm", 0, None), ("Cleansing Wildfire", 0, ("bf", 0, 2)),
+                            ("Cleansing Wildfire", 1, ("bf", 0, 0))], turn_player=0, phase="main1")
+    ag._watch(s, 0)
+    ag._watch(s, 0)
+    assert dict(ag.casts) == {"Brainstorm": {"own main": 1}}
+    assert dict(ag.wildfire) == {"own indestructible": 1}, "only seat 0's own Wildfire, once"
+    assert not ag.opp_turns, "the counter check reads only opponents' turns"
 
 
 def test_life_one_sets_both_life_representations():

@@ -35,7 +35,7 @@ and `tests/component/action_space/PLAN.md`.
 | A critic that sees hidden information | No detectable gain in the step-0 test. | R11 O5 |
 | One deck-conditioned network shared by all decks | Transfer of 59.4% at 5k games, fading to 51.8% by 10k. | R11 O6 |
 | One-turn tactical overrides: take free lethal, chump-block a lethal attack, attack with everything | No change in score: one-turn tactics are not where the agents lose. | R12 G2 |
-| P0, an absolute-quality suite | Built: `src/analysis/eval/quality_probe.py`. | R12 P0 |
+| P0, an absolute-quality suite | Built: `src/analysis/eval/quality_probe.py`. Behavior probes added 2026-12-27 (owner): mulligan by land count, counters held with no mana up, instant timing, unspent mana, Cleansing Wildfire's targets. | R12 P0 |
 | P1, fine-resolution life columns (Phase 3a) | The critic learned life, at 8.5 to 19 times the control's response, but the policy did not, and strength did not move (S = 50.1% [49.3, 50.9]). Kept as standard (owner, 2026-12-23). | R12 8.1 |
 | P3, a life-difference prior in the critic | Skipped (owner, 2026-12-24): P1 already made the critic respond to damage. | R12 8.1 |
 | P2, auxiliary heads predicting life swings and the game's end | Skipped (owner, 2026-12-24): like P3 it works on the critic, and Phase 3a showed the critic isn't what keeps play naive. | R12 8.1 |
