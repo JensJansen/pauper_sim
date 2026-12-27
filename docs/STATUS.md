@@ -9,7 +9,7 @@ Where things stand. Update it when any of these change.
   exploration, not REINFORCE (`src/rl/model/mulligan.py`). Every earlier net still loads and plays greedy games as
   before, but a run launched from `main` trains its mulligan differently from `small_v2` and `small_v2_b`, so the
   next experiment needs new baselines (`ROADMAP.md`, the deviation batch).
-- **P7, throughput** (owner, 2026-12-27): being implemented, all of it (steps 0 to 6; 0 to 3 done), before any
+- **P7, throughput** (owner, 2026-12-27): being implemented, all of it (steps 0 to 6; 0 to 4 done), before any
   other work; it applies from the next batch of training runs. The plan, the owner's ten answers and their evidence:
   `experiments/2026-12-27_p7_throughput.md`. Everything else (the deviation batch, the memory arm's write-up, the
   behavior probes on the leagues, the auxiliary targets' design) waits for a later session.

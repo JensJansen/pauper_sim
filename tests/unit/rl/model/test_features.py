@@ -617,3 +617,38 @@ def test_thought_scour_shows_its_target_player_while_on_the_stack():
         row = next(row for _idx, row, ident in build_token_set(state, seat, vocab) if ident is entry)
         assert (row[targets_player], row[targets_player + 1]) == flags, f"seat {seat}"
     assert _stack_target_map(state)[1] == {0: set(), 1: {0}}, "seat 1 is targeted, by seat 0"
+
+
+def test_the_row_memo_keys_on_every_argument_an_off_battlefield_row_reads(monkeypatch):
+    """P7 step 4: with the base row already in the memo, a row that differs in any one argument it reads (name, zone,
+    side, each flag, the cost-reduction delta) is the row built from scratch, not the memo's base row; and the memo
+    hands out copies, so a caller writing into its row changes no later one."""
+    import rl.model.features as F
+    _a, _b, vocab = _base_vocab()
+    monkeypatch.setattr(F, "_OFF_BATTLEFIELD_ROWS", {})
+    base = {"name": "Lightning Bolt", "zone": "graveyard", "is_mine": True, "targeted_by_mine": False,
+            "targeted_by_theirs": False, "cost_reduction_delta": 0.0, "decision_focus": False, "revealed_kept": False,
+            "revealed_disposed": False}
+
+    def row(kw, memo=True):
+        saved = F._OFF_BATTLEFIELD_ROWS
+        if not memo:
+            F._OFF_BATTLEFIELD_ROWS = None
+        try:
+            return F._token_row(kw["name"], kw["zone"], kw["is_mine"], vocab,
+                                **{k: v for k, v in kw.items() if k not in ("name", "zone", "is_mine")})
+        finally:
+            F._OFF_BATTLEFIELD_ROWS = saved
+
+    base_row = row(base)
+    variants = [{"name": "Guttersnipe"}, {"zone": "exile"}, {"is_mine": False}, {"targeted_by_mine": True},
+                {"targeted_by_theirs": True}, {"cost_reduction_delta": 0.25}, {"decision_focus": True},
+                {"revealed_kept": True}, {"revealed_disposed": True}]
+    for v in variants:
+        kw = {**base, **v}
+        got = row(kw)
+        assert got.tobytes() == row(kw, memo=False).tobytes(), v
+        assert got.tobytes() != base_row.tobytes(), v  # the argument does change the row
+    first = row(base)
+    first[:] = 7.0
+    assert row(base).tobytes() == row(base, memo=False).tobytes(), "the memo must hand out copies"

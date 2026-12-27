@@ -343,6 +343,16 @@ PER_CREATURE_POWER_CAP = 20  # clamp before normalizing to [0,1]; 20 covers this
 PER_CREATURE_TOUGHNESS_CAP = 20
 
 
+# The off-battlefield row memo (P7 step 4, docs/experiments/2026-12-27_p7_throughput.md design item 5). A row that is
+# not on the battlefield (hand, graveyard, exile, stack, revealed) is a pure function of its name, zone and side and the
+# six flags below: everything state-dependent (tapped, power, toughness, combat, counters, auras) is battlefield-only,
+# and the static block is a function of the name alone (cached_static_card_features is keyed the same way). So
+# _token_row builds each such row once per process and hands out copies: _fill_multiplicity and _fill_links write into
+# rows. Battlefield rows are never memoized: they read power and toughness through continuous effects. None turns the
+# memo off: tests/support/corpus.py builds every captured decision both ways and requires them bitwise equal (G7).
+_OFF_BATTLEFIELD_ROWS = {}
+
+
 def _token_row(name, zone, is_mine, vocab, permanent=None, owner_idx=None, enchanting_auras=None, state=None,
                 targeted_by_mine=False, targeted_by_theirs=False, cost_reduction_delta=0.0,
                 decision_focus=False, revealed_kept=False, revealed_disposed=False):
@@ -369,7 +379,26 @@ def _token_row(name, zone, is_mine, vocab, permanent=None, owner_idx=None, encha
     decision_focus/revealed_kept/revealed_disposed: only set on a
     "revealed"-zone token. A scry/surveil reveals n cards and walks them one
     at a time; these mark which card the current keep/dispose applies to
-    vs. already-sorted vs. not-yet-reached. Mutually exclusive."""
+    vs. already-sorted vs. not-yet-reached. Mutually exclusive.
+
+    An off-battlefield row (permanent None) is a copy of the memo's (_OFF_BATTLEFIELD_ROWS, above)."""
+    if permanent is not None or _OFF_BATTLEFIELD_ROWS is None:
+        return _build_token_row(name, zone, is_mine, vocab, permanent, owner_idx, enchanting_auras, state,
+                                targeted_by_mine, targeted_by_theirs, cost_reduction_delta, decision_focus,
+                                revealed_kept, revealed_disposed)
+    key = (name, zone, is_mine, targeted_by_mine, targeted_by_theirs, cost_reduction_delta, decision_focus,
+           revealed_kept, revealed_disposed)
+    row = _OFF_BATTLEFIELD_ROWS.get(key)
+    if row is None:
+        row = _OFF_BATTLEFIELD_ROWS[key] = _build_token_row(
+            name, zone, is_mine, vocab, None, None, None, None, targeted_by_mine, targeted_by_theirs,
+            cost_reduction_delta, decision_focus, revealed_kept, revealed_disposed)
+    return row.copy()
+
+
+def _build_token_row(name, zone, is_mine, vocab, permanent, owner_idx, enchanting_auras, state, targeted_by_mine,
+                     targeted_by_theirs, cost_reduction_delta, decision_focus, revealed_kept, revealed_disposed):
+    """_token_row's row built from scratch (its docstring has the arguments)."""
     row = list(cached_static_card_features(name, vocab))
     row.append(cost_reduction_delta)
     row += [0.0] * MULTIPLICITY_FEATURE_DIM  # filled by _fill_multiplicity once the whole token set exists

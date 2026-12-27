@@ -89,7 +89,8 @@ src/
 
   rl/                      The token/attention DRL system, grouped by dependency:
     model/                   Network/observation shape.
-      features.py              CardVocab + static per-token feature vectors + build_token_set.
+      features.py              CardVocab + static per-token feature vectors + build_token_set
+                               (an off-battlefield row is built once per process and copied: P7's memo).
       record_tokens.py         The public game record as token rows for the memory arm: tokenize (one
                                seat's view), RecordTape, window, pad_tapes, SCHEMA_HASH.
       arch.py                  SetTransformer (embeddings + self-attention + two PMA

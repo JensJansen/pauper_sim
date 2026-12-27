@@ -113,4 +113,17 @@ MUTATIONS = [
      "if p is not None and game.creature_attack_eligible(state, p):", "attack mask no longer limited to my own battlefield"),
     ("engine/src/drl_env/action_bridge.py", "if p is not None and p in state.battlefield and game.creature_block_eligible(state, p):",
      "if p is not None and game.creature_block_eligible(state, p):", "block mask no longer limited to my own battlefield"),
+    # --- the off-battlefield row memo (P7 step 4, 2026-12-27) ---
+    ("rl/model/features.py", "decision_focus,\n           revealed_kept, revealed_disposed)\n    row = _OFF",
+     "decision_focus,\n           revealed_kept)\n    row = _OFF",
+     "the row memo's key leaves out revealed_disposed"),
+    ("rl/model/features.py", "key = (name, zone, is_mine, targeted_by_mine, targeted_by_theirs, cost_reduction_delta, decision_focus,",
+     "key = (name, zone, is_mine, targeted_by_mine, targeted_by_theirs, decision_focus,",
+     "the row memo's key leaves out the cost-reduction delta"),
+    ("rl/model/features.py", "key = (name, zone, is_mine, targeted_by_mine,", "key = (name, zone, targeted_by_mine,",
+     "the row memo's key leaves out the side"),
+    ("rl/model/features.py", "    return row.copy()\n", "    return row\n",
+     "the row memo hands out its own row, which the multiplicity and link passes then write into"),
+    ("rl/model/features.py", "if permanent is not None or _OFF_BATTLEFIELD_ROWS is None:", "if _OFF_BATTLEFIELD_ROWS is None:",
+     "battlefield rows are memoized too (power, toughness, tapped and combat go stale)"),
 ]

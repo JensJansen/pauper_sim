@@ -8,7 +8,9 @@ runs a component's tests against it; a mutation that no test notices is a hole i
 A component opts in by providing tests/component/<component>/mutations.py with COMPONENT, TEST_PATHS (ordered fast
 first), ENV (extra environment for the run) and MUTATIONS (see tests/component/encoder/mutations.py). The suite stops at
 the first failure, so a caught mutation costs seconds and only an uncaught one runs everything. A run that exceeds the
-component's TIMEOUT (default 1500 s) counts as caught: a mutation that makes the code hang is noticed by the hang."""
+component's TIMEOUT (default 1500 s) counts as caught: a mutation that makes the code hang is noticed by the hang.
+Deviation tests (marker `deviation`: a known deviation's intended behavior, failing by design) are left out, or every
+mutation would be "caught" by one."""
 import importlib.util
 import os
 import pathlib
@@ -50,7 +52,7 @@ def run(module, mutation_idx=None):
     t = time.time()
     try:
         r = subprocess.run([sys.executable, "-m", "pytest", *module.TEST_PATHS, "-x", "-q", "-p", "no:cacheprovider",
-                            "-o", "pythonpath="], check=False, cwd=REPO, env=env, capture_output=True, text=True,
+                            "-m", "not deviation", "-o", "pythonpath="], check=False, cwd=REPO, env=env, capture_output=True, text=True,
                            timeout=getattr(module, "TIMEOUT", 1500))
     except subprocess.TimeoutExpired:
         # A planted bug that makes the code loop or explode (a creature declared as an attacker forever) is noticed by the

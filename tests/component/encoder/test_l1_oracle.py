@@ -47,6 +47,15 @@ def test_scalar_features_match_the_oracle_on_every_decision(frames):
         raise AssertionError(f"{len(bad)} frames disagree; first is {bad[0]}, scalar columns {cols.tolist()}")
 
 
+def test_the_row_memo_changes_no_token(frames):
+    """P7's G7: every decision's token set, rebuilt at capture with the off-battlefield row memo off, is bitwise the
+    one built with it on (the memo then holds rows from earlier decisions and games of the same process)."""
+    bad = [k for k, f in enumerate(frames) if f.memo_ok is not True]
+    assert not bad, f"{len(bad)}/{len(frames)} frames differ with the memo off; first {bad[:5]}"
+    off_battlefield = sum(int((f.rows[:, ec.COL["zone[battlefield]"]] == 0).sum()) for f in frames)
+    assert off_battlefield > 10_000, off_battlefield
+
+
 # ---- coverage gate: the corpus must actually contain what the checks above claim to cover ------------------------------
 
 def test_corpus_exercises_every_zone_and_the_interesting_columns(frames):

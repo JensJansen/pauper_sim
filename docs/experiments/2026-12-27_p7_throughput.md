@@ -3,7 +3,7 @@
 **Status:** planned 2026-12-27; the owner answered all ten questions the same day (at the end). The owner, 2026-12-27:
 P7 is the next item to implement, all of it (steps 0 to 6), before any other work; it applies from the next batch of
 training runs. The plan is final: its one condition, the broader bitwise check of the row memo (question 5), passed
-on 2026-12-27 (2,064 games, every one identical). Steps 0 to 3 are done (2026-12-27, results under Steps).
+on 2026-12-27 (2,064 games, every one identical). Steps 0 to 4 are done (2026-12-27, results under Steps).
 
 ## Goal and constraint
 
@@ -337,6 +337,28 @@ it fails, question 8, about 2 hours more).
   and records it; every collection call gets the setting; the refusals). Two planted bugs, both caught: the
   in-process path dropping the setting, `session_start` not recording it. `test_run_session_modes.py` is now swept
   with the agent-pipeline component.
+
+**Step 4 results (2026-12-27).** The memo, as built:
+- `rl/model/features.py`: `_OFF_BATTLEFIELD_ROWS`, keyed on the name, zone and side and the six flags (both
+  targeted-by flags, the cost-reduction delta, the three revealed flags). `_token_row` hands out a copy of the memo's
+  row; a battlefield row is always built (`_build_token_row`, the old body). Setting the dict to `None` turns the
+  memo off.
+- G7, committed: `support/corpus.py` builds every captured decision's token set a second time with the memo off, and
+  `test_l1_oracle.py` requires the two bitwise equal (card index, rows, order) on every decision of the corpus. The
+  memo then holds rows from the corpus's earlier decisions and games. A unit test in `test_features.py` varies each
+  key argument alone after the base row is memoized, and checks that callers get copies.
+- G2: identical in every field of all 6 cases. The encoder suite passes (1,027 tests); the encoder golden is
+  unchanged.
+- The planted bugs: 5, all caught (the key without the revealed-disposed flag, without the cost-reduction delta,
+  without the side; the memo's own row handed out; battlefield rows memoized too).
+- The sweep harness: `tests/support/mutation_sweep.py` now leaves out deviation tests (`-m "not deviation"`). D-72's
+  test sits in `test_features.py`, on the encoder sweep's path, and fails by design, so before this every encoder
+  mutation would have counted as caught. With it left out, the encoder sweep's baseline still fails, for a reason that predates
+  P7: the sweep's smaller corpus (`ENV`'s five decks, set 2026-11-12 with the coverage gate) no longer reaches
+  `revealed_kept`, so `test_l1_oracle.py`'s coverage gate fails on the unmutated code. Left for the owner (a deck to
+  add to the sweep's corpus); step 4's planted bugs were caught by named tests in `test_features.py`, which run
+  before that gate.
+- The gain is measured in step 5, with the batching.
 
 **Expected gain.**
 - Batching alone, simulated on real rounds: 1.36 times faster collection.

@@ -10,6 +10,8 @@ numpy / tuples (the live game objects mutate afterwards, so no Frame keeps a ref
   descriptors                  per token, what its identity handle really is (zone, name, owner) -- for alignment tests
   scalar / expected_scalar     rl.decision.agent._scalar_features vs. its oracle
   full_mask / n_fixed          the legal-action mask the agent used
+  memo_ok                      the token set rebuilt with the off-battlefield row memo off
+                               (rl.model.features._OFF_BATTLEFIELD_ROWS = None) is bitwise the same (P7's G7)
   hidden_ok / hidden_mask_ok / symmetry_ok / slot_ok
                                results of metamorphic checks run on the LIVE state (they need to mutate it and put it
                                back, which can't be done later): hidden information (both libraries' order, the
@@ -89,6 +91,7 @@ class Frame:
     symmetry_ok: object = None
     slot_ok: object = None
     agent_aligned: object = None    # the agent's own dec.tokens/dec.identities == the tokenizer's, same order (None if forced)
+    memo_ok: object = None          # the token set with the row memo off is bitwise this one (vocab, rows, order)
     failures: list = field(default_factory=list)
 
 
@@ -420,6 +423,19 @@ def metamorphic_checks(state, seat, deck_ctx, horizon, base_tokens, base_scalar,
     return hidden_ok, hidden_mask_ok, symmetry_ok, slot_ok
 
 
+def _without_row_memo(fn, *args):
+    saved, F._OFF_BATTLEFIELD_ROWS = F._OFF_BATTLEFIELD_ROWS, None
+    try:
+        return fn(*args)
+    finally:
+        F._OFF_BATTLEFIELD_ROWS = saved
+
+
+def _same_tokens(a, b):
+    return len(a) == len(b) and all(x[0] == y[0] and x[1].dtype == y[1].dtype and x[1].tobytes() == y[1].tobytes()
+                                    for x, y in zip(a, b))
+
+
 def build_token_set_(state, seat, vocab):
     return F.build_token_set(state, seat, vocab, hand_cost_reduction=_hand_cost_reduction_deltas(state, seat))
 
@@ -445,6 +461,7 @@ def capture(state, seat, deck_ctx, horizon, dec, game_id, metamorphic):
         full_mask=np.asarray(dec.full_mask, dtype=bool), pointer_kind=pk,
         engine_option_count=engine_option_count(state, identities) if any_pointer_legal(state) else None,
     )
+    f.memo_ok = _same_tokens(tokens, _without_row_memo(build_token_set_, state, seat, vocab))
     if dec.tokens is not None:
         f.agent_aligned = (len(dec.tokens) == len(tokens) and len(dec.identities) == len(tokens)
                            and all(a[0] == b[0] and np.array_equal(a[1], b[1]) for a, b in zip(dec.tokens, tokens))
