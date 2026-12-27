@@ -264,7 +264,14 @@ What stays specific to this repo:
   view of the game record (`game.record.seat_view`): what that seat saw,
   the cards it looked at and the opponent's revealed cards included.
   Opponent hand/library *size* is public knowledge in real Magic, so it's
-  surfaced separately as a scalar; contents stay hidden.
+  surfaced separately as a scalar; contents stay hidden. No input tells an
+  agent the order of either library, its own included: shuffling both
+  libraries changes no token, scalar or legal action, at every decision kind
+  that searches, looks at or puts cards into a library
+  (`tests/component/encoder/test_l2_hidden_symmetry.py`, the mulligan net in
+  `tests/unit/rl/model/test_mulligan.py`), and the record names a card moving
+  within a library only to a seat that looked at it
+  (`engine/tests/component/record/test_r2_leak.py`).
 
   A `revealed` pseudo-zone carries cards a pending decision lets its player
   see but no tokenized zone shows (a scry's revealed cards, a Deem Inferior

@@ -9,7 +9,7 @@ which chair you sit in), and (4) carry every fact a player needs to decide — i
 |---|---|
 | `test_l0_contract.py` | shapes, finiteness, ranges (everything in [0,1] except the signed `eff_power`), one zone per token, hidden-information rules, boundary values for life and cost reduction |
 | `test_l1_oracle.py` | every token and scalar of ~10k real decisions equals an **independent** re-derivation from raw engine state (`support/corpus.py`); plus a coverage gate on the corpus |
-| `test_l2_hidden_symmetry.py` | metamorphic, on the live state: reordering hidden info changes nothing; the other seat's view is the mirror image; slot numbers are not an input |
+| `test_l2_hidden_symmetry.py` | metamorphic, on the live state: reordering hidden info (both libraries, the opponent's hand) changes no token, scalar or legal action, checked at every decision that searches, looks at or puts cards into a library, and a planted library leak in the tokens or the mask is caught; the other seat's view is the mirror image; slot numbers are not an input |
 | `test_l3_static_and_vocab.py` | every card's static vector vs a field-by-field derivation; the behavior block says what a card does; the verified-identical collisions; vocab stability |
 | `test_l4_encoder_math.py` | permutation equivariance, padding (incl. garbage), batch-vs-single in train and eval, empty sides, all-padding rows, pooling masks, gradients — synthetic and on real states |
 | `test_l5_sensitivity.py` | no dead inputs: every non-side feature column and the card index moves the output |

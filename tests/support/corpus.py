@@ -10,10 +10,12 @@ numpy / tuples (the live game objects mutate afterwards, so no Frame keeps a ref
   descriptors                  per token, what its identity handle really is (zone, name, owner) -- for alignment tests
   scalar / expected_scalar     rl.decision.agent._scalar_features vs. its oracle
   full_mask / n_fixed          the legal-action mask the agent used
-  hidden_ok / symmetry_ok / slot_ok
+  hidden_ok / hidden_mask_ok / symmetry_ok / slot_ok
                                results of metamorphic checks run on the LIVE state (they need to mutate it and put it
-                               back, which can't be done later): hidden information doesn't reach the tokens, the
-                               other seat's view is the mirror image, relabelling `slot` numbers changes nothing.
+                               back, which can't be done later): hidden information (both libraries' order, the
+                               opponent's hand) reaches neither the tokens and scalars nor the legal-action mask, the
+                               other seat's view is the mirror image, relabelling `slot` numbers changes nothing. Every
+                               decision of a LIBRARY_KINDS kind gets them.
 
 The column layout below is a deliberately separate statement of the spec in features.py's comments: if someone
 reorders a column, this file disagrees loudly instead of agreeing with itself."""
@@ -28,7 +30,8 @@ import game
 import rl.decision.agent as agent_mod
 from game.state import CardInstance, Permanent
 from rl.decision.action_bridge import any_pointer_legal, pointer_kind
-from rl.decision.agent import AlwaysKeep, SeatAgent, _hand_cost_reduction_deltas, _scalar_features
+# _build_decision bound here, before build_corpus wraps agent_mod's: the metamorphic check calls the real one
+from rl.decision.agent import AlwaysKeep, SeatAgent, _build_decision, _hand_cost_reduction_deltas, _scalar_features
 from rl.league.league_runner import build_deck_net
 from rl.model import features as F
 from rl.rewards import flat_win_loss_reward
@@ -82,6 +85,7 @@ class Frame:
     pointer_kind: object
     engine_option_count: object     # how many pointer targets the engine says exist, or None if not a pointer decision
     hidden_ok: object = None        # None = not checked on this frame
+    hidden_mask_ok: object = None
     symmetry_ok: object = None
     slot_ok: object = None
     agent_aligned: object = None    # the agent's own dec.tokens/dec.identities == the tokenizer's, same order (None if forced)
@@ -364,10 +368,12 @@ def _canon_links(row):
     return r
 
 
-def metamorphic_checks(state, seat, vocab, horizon, base_tokens, base_scalar):
-    """(hidden_ok, symmetry_ok, slot_ok), each a bool; the state is restored exactly before returning."""
+def metamorphic_checks(state, seat, deck_ctx, horizon, base_tokens, base_scalar, base_mask):
+    """(hidden_ok, hidden_mask_ok, symmetry_ok, slot_ok), each a bool; the state is restored exactly before returning."""
+    vocab = deck_ctx[0]
     opp = state.players[1 - seat]
-    # 1. hidden information: reordering the opponent's hand and both libraries must change nothing observable
+    # 1. hidden information: reordering the opponent's hand and both libraries must change nothing observable -- not
+    # the tokens and scalars, nor which actions are legal (the mask the policy is sampled under, forced or not)
     saved = [(pl.hand, list(pl.hand), pl.library, list(pl.library)) for pl in state.players]
     rng = random.Random(len(base_tokens))
     try:
@@ -377,6 +383,7 @@ def metamorphic_checks(state, seat, vocab, horizon, base_tokens, base_scalar):
         after = build_token_set_(state, seat, vocab)
         after_scalar = np.asarray(_scalar_features(state, seat, horizon), dtype=np.float32)
         hidden_ok = _signature(after, after_scalar) == _signature(base_tokens, base_scalar)
+        hidden_mask_ok = np.array_equal(_build_decision(state, seat, deck_ctx, horizon).full_mask, base_mask)
     finally:
         for lst, lst_copy, lib, lib_copy in saved:
             lst[:] = lst_copy
@@ -410,7 +417,7 @@ def metamorphic_checks(state, seat, vocab, horizon, base_tokens, base_scalar):
             name = next((n for n, ix in vocab.name_to_index.items() if ix == i), i)
             detail.append((name, zones, cols[:6]))
         LAST_SYMMETRY_FAILURE.append((len(mine), len(theirs), detail[:3]))
-    return hidden_ok, symmetry_ok, slot_ok
+    return hidden_ok, hidden_mask_ok, symmetry_ok, slot_ok
 
 
 def build_token_set_(state, seat, vocab):
@@ -443,13 +450,19 @@ def capture(state, seat, deck_ctx, horizon, dec, game_id, metamorphic):
                            and all(a[0] == b[0] and np.array_equal(a[1], b[1]) for a, b in zip(dec.tokens, tokens))
                            and all(x is y for x, y in zip(dec.identities, identities)))
     if metamorphic:
-        f.hidden_ok, f.symmetry_ok, f.slot_ok = metamorphic_checks(state, seat, vocab, horizon, tokens, scalar)
+        f.hidden_ok, f.hidden_mask_ok, f.symmetry_ok, f.slot_ok = metamorphic_checks(
+            state, seat, deck_ctx, horizon, tokens, scalar, f.full_mask)
     return f
 
 
 # Probability of keeping a decision, by pending kind: the mundane ones (paying a cost, an ordinary priority window) are
 # thinned so rare decisions (targets, blocks, scry, ...) make up a useful share of the corpus.
 KEEP_PROB = {"pay_cost": 0.2, None: 0.5}
+# Decisions made while a library is being searched, looked at or put into (a looked-at card held in the pending, a
+# Delver's top card still in its library, a tuck's position): every one kept gets the metamorphic checks, not every
+# metamorphic_every-th, so each kind's hidden-information check runs on all of its frames.
+LIBRARY_KINDS = ("ancient_stirrings", "may_reveal", "ponder", "put_on_top", "scry", "search_fetch", "select_to_hand",
+                 "surveil", "tuck_position")
 FORCED_KEEP_PROB = 0.2
 FRAMES_PER_GAME = 160
 
@@ -482,7 +495,7 @@ def build_corpus(games_per_pair=1, horizon=60, seed=0, metamorphic_every=3, deck
             keep = FORCED_KEEP_PROB if dec.sole_action is not None else KEEP_PROB.get(kind, 1.0)
             if counter["in_game"] < FRAMES_PER_GAME and rng.random() < keep:
                 counter["in_game"] += 1
-                meta = counter["i"] % metamorphic_every == 0
+                meta = counter["i"] % metamorphic_every == 0 or kind in LIBRARY_KINDS
                 frames.append(capture(state, seat, deck_ctx, hz, dec, counter["game"], meta))
             return dec
 

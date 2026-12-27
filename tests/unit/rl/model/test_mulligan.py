@@ -1,6 +1,6 @@
 """Tests for rl.model.mulligan: the per-deck mulligan reward function,
-MulliganNet's value learning and its exploration (choose), and its
-logging.
+MulliganNet's value learning and its exploration (choose), its logging, and
+that what it reads is blind to both libraries' order.
 
 The learning assertions check direction after a single update step (does a
 reward for the choice taken move that choice's own Q toward it?), rather
@@ -241,3 +241,23 @@ def test_decide_skips_logging_a_bottom_pick_forced_single_candidate():
 
     decide(net, vocab, state, seat=0, record=lambda *_: None, greedy=True)
     assert state.event_log == [], "a forced (single-candidate) bottom pick must not log decision_weights"
+
+
+def test_the_mulligan_net_never_sees_the_order_of_either_library():
+    """decide() records exactly what the net read (update() replays it): the same tokens, scalars and pick, keep or
+    bottom, whichever order both libraries are in."""
+    net, vocab, decklist = _net_and_vocab()
+    names = sorted({n for n, *_ in decklist})
+    for pending in ({"kind": "mulligan_decision"}, {"kind": "mulligan_bottom", "remaining": 1}):
+        recorded = []
+        for order in (1, -1):
+            p0, p1 = PlayerState(on_the_play=True), PlayerState(on_the_play=False)
+            p0.hand = [_game.CARD_DEFS[n] for n in names[:7]]
+            p0.library = p1.library = [_game.CARD_DEFS[n] for n in names[7:]][::order]
+            state = GameState(on_the_play=True, players=[p0, p1])
+            state.active_idx = 0
+            state.pending_resolution = dict(pending)
+            decide(net, vocab, state, seat=0, record=recorded.append, greedy=True)
+        (kind, tokens_a, *rest_a), (_kind, tokens_b, *rest_b) = recorded
+        assert len(names[7:]) > 1 and rest_a == rest_b, pending
+        assert [(i, r.tolist()) for i, r, _x in tokens_a] == [(i, r.tolist()) for i, r, _x in tokens_b], pending
