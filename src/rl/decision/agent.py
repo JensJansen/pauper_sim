@@ -29,13 +29,14 @@ from collections import namedtuple
 
 import numpy as np
 import torch
+import torch.nn.functional as F
 
 import drl_env
 import game
 from rl.decision.action_bridge import any_pointer_legal, execute_pointer_choice, pointer_kind, pointer_legal_mask
 from rl.model.arch import RECORD_SUM_SCALE, RecordMemory, pad_token_batch
 from rl.model.deck import COUNT_CAP
-from rl.model.features import MANA_PIP_CAP, _stack_target_map, build_token_set
+from rl.model.features import MANA_PIP_CAP, TOKEN_FEATURE_DIM, _stack_target_map, build_token_set
 from rl.model import mulligan as mulligan_mod
 from rl.model.record_tokens import RecordTape, pad_tapes, window
 
@@ -310,42 +311,86 @@ def _prev_pointer_tensors(prev_pointer, device):
             torch.as_tensor(row, dtype=torch.float32, device=device).unsqueeze(0))
 
 
-def _forward(net, dec, device, hidden=None, prev_action=None, prev_pointer=None, record=None):
-    """The main network's forward for one prepared decision (_build_decision,
-    not forced), batch-of-1: this deck's encoder + net, then the legal mask.
-    Returns (masked_logits [1, actions], value, hidden, full_mask [1, actions]);
-    _finish takes the rest.
+def _stack_hidden(net, hiddens, device):
+    """[1, rows, hidden] for DeckNetwork's GRU from each row's state (None = a fresh zero state); None when every row
+    is fresh, which is what a batch of one passes for a seat's first decision."""
+    if all(h is None for h in hiddens):
+        return None
+    zero = net.initial_hidden(1, device)
+    return torch.cat([zero if h is None else h for h in hiddens], dim=1)
 
-    hidden: this seat's recurrent state (DeckNetwork's GRU), returned
-    advanced. prev_action: this seat's previous recorded action index, or
-    None at game start. prev_pointer: (card index, feature row) of the token
-    this seat's previous recorded action pointed at, or None. A forced
-    decision never gets here: it runs no forward and is recorded in no
-    buffer, so ppo_update's replay (which derives prev_action from the
-    preceding recorded one) must not advance either for it.
 
-    record: None for a baseline network (the encoder then runs exactly as it
-    did before the memory arm), or, for a memory network, the decision's
-    RecordMemory (S = 1), which SeatAgent.begin read after the forced-move
-    return, so a forced decision does no record work (and a pregame decision
-    never gets here)."""
-    vocab_idx, features, key_padding_mask, _identities = pad_token_batch([dec.tokens], device=device)
+def _stack_prev_pointers(pointers, device):
+    """DeckNetwork's prev_pointer for rows of (card index, feature row) or None: (vocab_idx [rows], rows [rows, F]),
+    vocab 0 and a zero row where a row has none (prev_pointer_embedding zeroes those); None when no row has one."""
+    if all(p is None for p in pointers):
+        return None
+    rows = np.stack([np.zeros(TOKEN_FEATURE_DIM, np.float32) if p is None else p[1] for p in pointers])
+    return (torch.as_tensor([0 if p is None else p[0] for p in pointers], dtype=torch.long, device=device),
+            torch.as_tensor(rows, dtype=torch.float32, device=device))
+
+
+def _stack_records(records):
+    """One RecordMemory for rows of RecordMemory (S = 1 each, SeatAgent.begin's), or None for a baseline network's
+    rows. Several are padded to the longest window: k and v with zero keys and values past each row's own, which its
+    hi masks out (SetTransformer._read_record reads keys lo <= j < hi only), lo, hi, now and window_sum stacked."""
+    if records[0] is None:
+        return None
+    if len(records) == 1:
+        return records[0]
+    n_keys = max(r.k.shape[2] for r in records)
+
+    def padded(t):
+        return F.pad(t, (0, 0, 0, n_keys - t.shape[2]))
+
+    return RecordMemory(torch.cat([padded(r.k) for r in records]), torch.cat([padded(r.v) for r in records]),
+                        torch.cat([r.lo for r in records]), torch.cat([r.hi for r in records]),
+                        torch.cat([r.now for r in records]), torch.cat([r.window_sum for r in records]))
+
+
+def _forward(net, steps, device):
+    """The main network's forward over prepared decisions of ONE network (PendingDecisions from SeatAgent.begin: a
+    seat's one, or several games' at once) as one batch: this deck's encoder + net, then the legal masks. Returns, per
+    decision in order, (masked_logits [1, actions], value [1], hidden [1, 1, hidden], full_mask [1, actions]), its
+    actions the n_fixed + max(tokens, 1) a batch of one has; _finish takes the rest.
+
+    A decision's inputs are its PendingDecision's: hidden, this seat's recurrent state (DeckNetwork's GRU), returned
+    advanced; prev_action, this seat's previous recorded action index, or None at game start; prev_pointer, (card
+    index, feature row) of the token that action pointed at, or None. A forced decision never gets here: it runs no
+    forward and is recorded in no buffer, so ppo_update's replay (which derives prev_action from the preceding
+    recorded one) must not advance either for it. record: None for a baseline network (the encoder then runs exactly
+    as it did before the memory arm), or a memory network's RecordMemory (S = 1), read by SeatAgent.begin after the
+    forced-move return, so a forced decision does no record work (and a pregame decision never gets here).
+
+    One decision builds exactly the tensors a batch of one always has. Several are padded to the longest token set
+    (padding is masked out of attention, pooling and the pointer head) and, for a memory network, to the longest
+    record window (_stack_records); their outputs then differ from a batch of one's only by rounding (the P7 plan's
+    allowance, logits within 1e-5: rl.training.batched.Shadow checks it)."""
+    decs = [s.dec for s in steps]
+    n_fixed = decs[0].n_fixed
+    vocab_idx, features, key_padding_mask, _identities = pad_token_batch([d.tokens for d in decs], device=device)
     side_flag = features[:, :, -1]
-    full_mask = _padded_full_mask(dec.full_mask, dec.n_fixed, vocab_idx.shape[1], device).unsqueeze(0)
+    width = vocab_idx.shape[1]
+    full_mask = torch.stack([_padded_full_mask(d.full_mask, n_fixed, width, device) for d in decs])
     with torch.inference_mode():
+        record = _stack_records([s.record for s in steps])
         mine_summary, theirs_summary, token_reps = net.encoder(vocab_idx, features, key_padding_mask, side_flag,
                                                                memory=record)
-        scalar_t = torch.as_tensor(dec.scalar, dtype=torch.float32, device=device).unsqueeze(0)
+        scalar_t = torch.as_tensor([d.scalar for d in decs], dtype=torch.float32, device=device)
         logits, value, hidden = net(mine_summary, theirs_summary, scalar_t, token_reps,
-                                    full_mask[:, dec.n_fixed:], hidden=hidden,
-                                    prev_action=net.prev_action_symbols([prev_action], device),
-                                    prev_pointer=_prev_pointer_tensors(prev_pointer, device))
+                                    full_mask[:, n_fixed:], hidden=_stack_hidden(net, [s.hidden for s in steps], device),
+                                    prev_action=net.prev_action_symbols([s.prev_action for s in steps], device),
+                                    prev_pointer=_stack_prev_pointers([s.prev_pointer for s in steps], device))
         masked_logits = logits.masked_fill(~full_mask, -1e8)
-    return masked_logits, value, hidden, full_mask
+    out = []
+    for i, d in enumerate(decs):
+        w = n_fixed + max(len(d.tokens), 1)
+        out.append((masked_logits[i:i + 1, :w], value[i:i + 1], hidden[:, i:i + 1], full_mask[i:i + 1, :w]))
+    return out
 
 
 def _finish(state, dec, masked_logits, value, hidden, full_mask, greedy=False):
-    """The rest of one decision after its forward (_forward's output): sample
+    """The rest of one decision after its forward (its row of _forward's output): sample
     (or argmax when greedy), log the decision's weights when the game logs
     events, build the buffer entry and the executor. Returns (executor,
     buffer_entry, is_pass, hidden, action_idx, chosen_pointer): the seat's
@@ -568,8 +613,7 @@ class SeatAgent:
         step = self.begin(state, seat, horizon, greedy=greedy)
         if isinstance(step, DecisionResult):
             return step
-        out = _forward(self.main, step.dec, device, step.hidden, step.prev_action, step.prev_pointer, step.record)
-        return self.complete(step, out, greedy=greedy)
+        return self.complete(step, _forward(self.main, [step], device)[0], greedy=greedy)
 
     def begin(self, state, seat, horizon, greedy=False):
         """Everything of `seat`'s decision before the main network's forward.
@@ -605,8 +649,8 @@ class SeatAgent:
                                self.prev_pointer.get(seat), record)
 
     def complete(self, step, forward_out, greedy=False):
-        """The rest of a PendingDecision, given its forward's output
-        (_forward's): the choice, the seat's new recurrent state, previous
+        """The rest of a PendingDecision, given its forward's output (its row of
+        _forward's, whose batch may hold other games' decisions): the choice, the seat's new recurrent state, previous
         action and pointer. Returns the DecisionResult."""
         executor, ppo_entry, is_pass, hidden, action_idx, chosen_pointer = _finish(
             step.state, step.dec, *forward_out, greedy=greedy)

@@ -103,13 +103,13 @@ def test_every_keyword_reaches_every_worker_with_the_value_given():
     mull = {"a": {"w": torch.zeros(1)}}
     rp.submit_league_rollout("a", {"a": tiny_net()}, "deploy_reward_v6", "/root", 77, 6, ex, 3, {"a": (16, 16)},
                              mulligan_state_dicts=mull, game_logs=[], checkpoint_rate=0.37, pfsp=False, pfsp_power=2.5,
-                             stratify_0land_pct=0.11)
+                             stratify_0land_pct=0.11, in_flight=5)
     assert len(ex.calls) == 3
     for fn, args, kw in ex.calls:
         assert fn is rp._league_rollout_worker
         assert args[0] == "a" and args[3] == "deploy_reward_v6" and args[4] == "/root" and args[5] == 77
         assert kw == {"mulligan_state_dicts": mull, "collect_logs": True, "checkpoint_rate": 0.37, "pfsp": False,
-                      "pfsp_power": 2.5, "stratify_0land_pct": 0.11}
+                      "pfsp_power": 2.5, "stratify_0land_pct": 0.11, "in_flight": 5}
     assert len({args[7] for _fn, args, _kw in ex.calls}) == 3, "each worker gets its own seed"
 
 

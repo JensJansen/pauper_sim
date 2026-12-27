@@ -18,7 +18,8 @@ exactly the named snapshot and a session killed at any checkpoint write resumes;
 | `tests/unit/rl/training/test_ppo_chunking.py` | the chunked update (`max_token_rows`): every episode in exactly one chunk within the budget; the accumulated gradient equals the single-pass gradient at any budget; the knob reaches `ppo_update` |
 | `tests/unit/rl/training/test_ppo_padding.py` | padded steps never make an update non-finite (extreme padded logits, with and without chunking), change nothing the update learns, and stay out of the new `max_abs_log_ratio` (which covers every minibatch, epoch and chunk and keeps a collapsed real step finite) |
 | `tests/unit/rl/training/test_rollout_parallel_boundary.py` | buffer round trip, identities dropped and only those, `_sanitize_events`, game split across workers, every keyword reaches every worker, `gather` merges nothing lost. |
-| `test_worker_equivalence.py` | a game played by the worker equals the in-process game on the same weights and seed (real games, also through submit/gather) |
+| `test_worker_equivalence.py` | a game played by the worker equals the in-process game on the same weights and seed (real games, also through submit/gather), one game at a time and with games in flight |
+| `test_batched.py` | P7's batched collector: a game played with 1, 4 or 16 in flight is the game played alone on the same per-game seeds (bitwise at 1; actions, rewards, tokens, masks, record tapes and mulligan picks equal and log-probabilities and values within 1e-5 at 4 and 16), sampled and greedy, baseline and memory networks, league collection against live and snapshot opponents with its outcomes; shadow mode finds every batched row within 1e-5; each game gets its own agents; the caller's torch stream is put back |
 | `test_rollout_invariants.py` | closed episodes, reward only at the terminal step, each seat paid for its own result, a timeout scores -1 for both seats (Q3), bucket routing, every action legal under its own mask, forced decisions not recorded |
 | `test_learning_signal.py` | a bandit written into buffers: the loop finds the rewarded action, the critic learns the return, credit reaches a delayed reward; negative controls |
 | `tests/unit/rl/league/test_pfsp_reference.py`, `test_schedules_properties.py`, `test_runner_helpers.py` | exact PFSP weight, sampling frequencies, key round trip, corrupt stats file fails loudly; snapshot cadence over any session split, mulligan flush cadence, schedules, `progress.json` bookkeeping, flush and snapshot helpers |
@@ -56,7 +57,7 @@ iterations of a session and on its last, so nothing is dropped, and a split run 
 part but the last is a multiple of 8 iterations long; the memory arm's gate runs 56 for this (coordinator, 2026-12-26, under
 the owner's delegation).
 
-**Cost.** ~4.5 min for the component plus the unit files it lists. **Planted bugs.** `mutations.py`
+**Cost.** ~6 min for the component plus the unit files it lists (`test_batched.py` about 1.5 of them). **Planted bugs.** `mutations.py`
 (`python tests/support/mutation_sweep.py agent_pipeline`). **Not built / deferred.** A real `coverage` measurement (the package is
 not installed; the ledger gate is a name-level floor), GPU parity, a rigged real-engine learning matchup (bandit only), analysis
 scripts (out of scope).

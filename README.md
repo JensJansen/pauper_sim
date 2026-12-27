@@ -107,6 +107,8 @@ src/
       train.py                 collect_rollout + league opponent-pairing orchestration.
       ppo.py                   GAE + ppo_update.
       rollout_parallel.py      ProcessPoolExecutor plumbing for league collection.
+      batched.py               Training's collection with several games in flight (P7): one forward
+                               per network for every waiting game; shadow mode checks it.
     league/                   Opponent pool + session orchestration.
       league.py                LeaguePool: historical snapshots, PFSP-weighted
                                sampling, eviction/archival, disk persistence.
@@ -196,6 +198,8 @@ src/
       profile_games.py         Where a game's wall time goes (decision step vs engine), the forced-decision
                                share, episode lengths and the recorded-decision mix; --cprofile N lists the
                                costliest functions. The baseline for data-throughput work.
+      batched_check.py         P7's G4: plays a league's training collection with games in flight and
+                               shadow mode on (every batched row recomputed one at a time, within 1e-5).
       quality_probe.py         Absolute-quality probes of one league's agents in mirror games (seat 0 the
                                subject, seat 1 the same net greedy): the critic's and the policy's response
                                to a life total set to 1, value-vs-outcome and calibration, free lethal taken,
@@ -428,7 +432,13 @@ Training is **PPO self-play** (`rl/training/train.py` rollout loop,
 `rl/training/ppo.py` update math). Mirror matches pool both seats into one
 buffer/update; cross-matchups give each net its own buffer. Rollout
 collection parallelizes across worker processes
-(`rl/training/rollout_parallel.py`). A game keeps the engine's record
+(`rl/training/rollout_parallel.py`). With `in_flight` above 1
+(`collect_rollout_league`, default 1) a worker keeps that many games in
+flight (`rl/training/batched.py`): every waiting decision of one network goes
+through one forward, each game with its own random streams and its own
+agents. Its logits match one game at a time within 1e-5, the P7 rounding
+allowance (`batched.Shadow`; `analysis/eval/batched_check.py` checks a
+league's real collection). Every other path plays one game at a time. A game keeps the engine's record
 (`record_log=[]`) only if one of its agents has memory (`SeatAgent.uses_record`);
 otherwise it runs exactly as before (`record_log=None`). Each memory transition
 carries `(tape, now)` in `RolloutBuffer.memory`: one shared `RecordTape` per

@@ -485,9 +485,14 @@ def collect_rollout(pairing, n_games, horizon, rng, device="cpu", record=True, g
 
 def collect_rollout_league(training_deck_name, live_nets, mulligan_nets, deck_ctxs, decklists_by_name,
                             pool, reward_fn, horizon, n_games, rng, device="cpu", record=True, game_logs=None,
-                            checkpoint_rate=0.0, pfsp=True, stratify_0land_pct=0.0):
+                            checkpoint_rate=0.0, pfsp=True, stratify_0land_pct=0.0, in_flight=1):
     """League collection: builds a pairing that resamples the opponent from
-    `pool` before every game, then runs collect_rollout. Returns
+    `pool` before every game, then runs collect_rollout (in_flight=1, the
+    default: one game at a time) or, with in_flight > 1, training's batched
+    collector rl.training.batched.collect_rollout_batched with that many
+    games in flight (P7; per-game random streams, so the same rng plays
+    different games than collect_rollout does, from the same distribution;
+    game_logs is refused there: a logged run plays one game at a time). Returns
     (buffers_by_deck, mull_by_deck, games_played, outcomes) keyed by deck
     name -- the training deck's bucket, plus (for a game whose opponent was
     another deck's current live net) that deck's own bucket. A frozen-
@@ -532,9 +537,17 @@ def collect_rollout_league(training_deck_name, live_nets, mulligan_nets, deck_ct
             snap_id = next((sid for sid, path in pool.snapshots[opp_name] if path == snapshot_path), None)
         outcomes.append((opp_name, snap_id, state.winner == training_seat, state.mulligan_stratified))
 
-    buffers_by_deck, mull_by_deck, played = collect_rollout(
-        pairing, n_games, horizon, rng, device=device, record=record, game_logs=game_logs, on_game_end=on_game_end,
-        stratify_0land_pct=stratify_0land_pct)
+    if in_flight == 1:
+        buffers_by_deck, mull_by_deck, played = collect_rollout(
+            pairing, n_games, horizon, rng, device=device, record=record, game_logs=game_logs, on_game_end=on_game_end,
+            stratify_0land_pct=stratify_0land_pct)
+    else:
+        if game_logs is not None:
+            raise ValueError("event logging needs one game at a time: in_flight=1")
+        from rl.training.batched import collect_rollout_batched  # here: batched imports this module
+        buffers_by_deck, mull_by_deck, played = collect_rollout_batched(
+            pairing, n_games, horizon, rng, in_flight, device=device, record=record, on_game_end=on_game_end,
+            stratify_0land_pct=stratify_0land_pct)
     return buffers_by_deck, mull_by_deck, played, outcomes
 
 

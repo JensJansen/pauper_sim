@@ -3,7 +3,7 @@
 **Status:** planned 2026-12-27; the owner answered all ten questions the same day (at the end). The owner, 2026-12-27:
 P7 is the next item to implement, all of it (steps 0 to 6), before any other work; it applies from the next batch of
 training runs. The plan is final: its one condition, the broader bitwise check of the row memo (question 5), passed
-on 2026-12-27 (2,064 games, every one identical). Steps 0 and 1 are done (2026-12-27, results under Steps).
+on 2026-12-27 (2,064 games, every one identical). Steps 0 to 2 are done (2026-12-27, results under Steps).
 
 ## Goal and constraint
 
@@ -280,6 +280,47 @@ it fails, question 8, about 2 hours more).
 - Gate: G2 identical in every field of all 6 cases; the agent-pipeline component (51 tests, pins included), the
   training component and the training integration tests (61) pass; the unit tests pass but for D-72's test, which
   fails by design. Every planted bug anchored in the two files still matches its text once.
+
+**Step 2 results (2026-12-27).** The batched collector, as built:
+- `rl/decision/agent.py`: `_forward(net, steps, device)` runs any number of one network's `PendingDecision`s as one
+  batch and returns each row cut back to the width a batch of one has. Helpers stack the rows' recurrent states
+  (`None` while every row is fresh), previous pointers (`None` while no row has one) and records (`_stack_records`: k
+  and v zero-padded to the longest window, which each row's `hi` masks out). One row builds exactly the tensors it
+  built before. `SeatAgent.decide` is `begin`, `_forward(net, [step])`, `complete`.
+- `rl/training/batched.py` (new): `collect_rollout_batched`, `Shadow` (G4's check) and `ALLOWANCE` = 1e-5, the one
+  place the owner's limit lives. Games are refilled up to `in_flight`, grouped by network, finished in game order
+  through `_GameRun.finish`. Each game gets two seeds drawn up front (its `random.Random`, its torch generator state,
+  swapped in around everything it does) and its own copies of its agents (hazard 1). A pairing that hands back
+  anything but a plain `SeatAgent` is refused. The copies share the mulligan decider: `MulliganNet` and `AlwaysKeep`
+  hold no per-game state (`RandomMulligan`'s rng would be shared; training never uses it).
+- `collect_rollout_league(..., in_flight=1)`: 1 is `collect_rollout`, unchanged; above 1 the batched collector, and
+  `game_logs` is refused. `rollout_parallel` carries `in_flight` through `submit_league_rollout`, the worker and
+  `collect_rollout_league_parallel`.
+- G2: identical in every field of all 6 cases.
+- G4 (`analysis/eval/batched_check.py`, `archive/p7_gates/g4/`): each training deck of `small_v2` and `small_v2_mem`
+  collected 500 games as training does (live nets against the league pool, snapshots at rate 0.15 under PFSP,
+  `deploy_reward_v6`, sampled, 16 in flight), every batched row recomputed through the batch of one. 4,000 games,
+  564,682 decisions, 487,714 of them in batches of 2 or more: 0 problems. Worst differences: logits 8.6e-6, value
+  5.8e-7, recurrent state 2.3e-6. 52 near ties: the greedy pick differs, with the top two logits within 1e-5. **The
+  worst logit is 86% of the allowance**, above planning's 4.8e-6 (5,356 decisions in batches of 16 only); within the
+  limit, and so not brought back to the owner, but the margin is thin: a different CPU or torch build should be
+  re-measured with this script before it trains.
+- G5 (`tests/component/agent_pipeline/test_batched.py`, 10 tests): on networks built from seeds, the same per-game
+  seeds through `collect_rollout` one game at a time and through the batched collector. At K = 1 every buffer field
+  and mulligan transition is bitwise equal; at 4 and 16, actions, rewards, done flags, tokens, scalars, masks, record
+  tapes and mulligan transitions equal, log-probabilities and values within the allowance. Sampled and greedy,
+  baseline and memory networks, `deploy_reward_v6`. No game diverged in these cases. League collection (live and
+  snapshot opponents, a fresh pool per round as a worker's, stratified hands): the same buffers and the same
+  outcomes, game for game, at K = 2, 4 and 16 (1 is `collect_rollout` itself), which covers both hazards.
+- G6: `test_worker_equivalence.py` at 3 games in flight (5 games) and through submit and gather at 2.
+- The planted bugs: 9 new ones, all caught. A batch's rows handed back reversed; games sharing one agent; one game
+  using another's random stream; a short record window padded in front; every row given the first row's next hidden
+  state; the pairing choice one shared dict; games finished out of order; the batched league collection dropping
+  the stratified hands; the worker ignoring `in_flight`. Mutation 37's anchor moved with the new keyword and it is
+  still caught. They were run on a frozen copy of `src/` against the three test files that guard the batched path,
+  so a catch there is a catch by the full sweep too. The row-memo bug is step 4's.
+- Tests: the agent-pipeline component (63), the training component and integration tests (61) pass; the unit tests
+  pass but for D-72's test, which fails by design.
 
 **Expected gain.**
 - Batching alone, simulated on real rounds: 1.36 times faster collection.

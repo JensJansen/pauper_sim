@@ -65,7 +65,7 @@ _worker_pool_cache = None  # (decklists, vocab, deck_ctxs, fixed_tables) -- buil
 def _league_rollout_worker(training_deck_name, all_state_dicts, all_trunk_hidden,
                             reward_fn_name, league_root_dir, horizon, n_games, seed,
                             mulligan_state_dicts=None, collect_logs=False, checkpoint_rate=0.0, pfsp=True,
-                            pfsp_power=None, stratify_0land_pct=0.0):
+                            pfsp_power=None, stratify_0land_pct=0.0, in_flight=1):
     """Runs in a SEPARATE PROCESS (spawned fresh -- Windows only supports
     "spawn", so this re-imports the whole module graph). Must be
     module-level: ProcessPoolExecutor on spawn locates it by import path.
@@ -132,7 +132,7 @@ def _league_rollout_worker(training_deck_name, all_state_dicts, all_trunk_hidden
     buffers_by_deck, mull_by_deck, played, outcomes = collect_rollout_league(
         training_deck_name, live_nets, mulligan_nets, deck_ctxs, decklists, pool, reward_fn,
         horizon, n_games, rng, device="cpu", game_logs=worker_logs, checkpoint_rate=checkpoint_rate, pfsp=pfsp,
-        stratify_0land_pct=stratify_0land_pct,
+        stratify_0land_pct=stratify_0land_pct, in_flight=in_flight,
     )
     # Serialize each deck's buffer to picklable entries; mulligan
     # transitions and event logs are already plain data. `pool` above is
@@ -146,7 +146,7 @@ def _league_rollout_worker(training_deck_name, all_state_dicts, all_trunk_hidden
 def submit_league_rollout(training_deck_name, live_nets, reward_fn_name, league_root_dir, horizon, n_games,
                           executor, n_workers, all_trunk_hidden,
                           mulligan_state_dicts=None, game_logs=None, checkpoint_rate=0.0, pfsp=True,
-                          pfsp_power=None, stratify_0land_pct=0.0):
+                          pfsp_power=None, stratify_0land_pct=0.0, in_flight=1):
     """The non-blocking half of collect_rollout_league_parallel (runs in the
     MAIN process): splits n_games across n_workers and submits one
     _league_rollout_worker task per worker via the given
@@ -165,9 +165,10 @@ def submit_league_rollout(training_deck_name, live_nets, reward_fn_name, league_
     instead, since it trains and would go stale if only sent once per
     session.
 
-    checkpoint_rate, pfsp, stratify_0land_pct: forwarded to every worker's
-    collect_rollout_league call verbatim (checkpoint_rate/pfsp on to
-    pool.sample_opponent; stratify_0land_pct on to collect_rollout)."""
+    checkpoint_rate, pfsp, stratify_0land_pct, in_flight: forwarded to every
+    worker's collect_rollout_league call verbatim (checkpoint_rate/pfsp on to
+    pool.sample_opponent; stratify_0land_pct on to collect_rollout; in_flight
+    picks the batched collector when above 1, P7)."""
     # .cpu(): workers are separate processes with no CUDA context, and they
     # always play on CPU regardless of where training runs. .clone(): on a CPU
     # run .cpu() returns the live tensor, and the executor pickles the task on a
@@ -191,7 +192,7 @@ def submit_league_rollout(training_deck_name, live_nets, reward_fn_name, league_
                          reward_fn_name, league_root_dir, horizon, chunk, random.randrange(2 ** 31),
                          mulligan_state_dicts=mulligan_state_dicts, collect_logs=collect_logs,
                          checkpoint_rate=checkpoint_rate, pfsp=pfsp, pfsp_power=pfsp_power,
-                         stratify_0land_pct=stratify_0land_pct)
+                         stratify_0land_pct=stratify_0land_pct, in_flight=in_flight)
         for chunk in chunks if chunk > 0
     ]
 
@@ -224,12 +225,13 @@ def gather_league_rollout(futures, game_logs=None):
 def collect_rollout_league_parallel(training_deck_name, live_nets, reward_fn_name, league_root_dir, horizon, n_games,
                                      executor, n_workers, all_trunk_hidden,
                                      mulligan_state_dicts=None, game_logs=None, checkpoint_rate=0.0, pfsp=True,
-                                     pfsp_power=None, stratify_0land_pct=0.0):
+                                     pfsp_power=None, stratify_0land_pct=0.0, in_flight=1):
     """Orchestrator (runs in the MAIN process): submit_league_rollout, then
     gather_league_rollout -- one blocking collection round. See those two for
     the argument and return contracts."""
     futures = submit_league_rollout(
         training_deck_name, live_nets, reward_fn_name, league_root_dir, horizon, n_games, executor, n_workers,
         all_trunk_hidden, mulligan_state_dicts=mulligan_state_dicts, game_logs=game_logs,
-        checkpoint_rate=checkpoint_rate, pfsp=pfsp, pfsp_power=pfsp_power, stratify_0land_pct=stratify_0land_pct)
+        checkpoint_rate=checkpoint_rate, pfsp=pfsp, pfsp_power=pfsp_power, stratify_0land_pct=stratify_0land_pct,
+        in_flight=in_flight)
     return gather_league_rollout(futures, game_logs)

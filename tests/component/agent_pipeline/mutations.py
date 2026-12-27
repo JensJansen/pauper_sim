@@ -27,7 +27,7 @@ TEST_PATHS = [
     f"{U}/scripts/test_config_loader.py", f"{U}/scripts/test_training_configs.py",
     f"{AP}/test_worker_equivalence.py", f"{AP}/test_rollout_invariants.py", f"{AP}/test_learning_signal.py",
     f"{AP}/test_pins.py", f"{AP}/test_resume_rollback.py", f"{AP}/test_metrics_schema.py", f"{AP}/test_probe.py",
-    f"{AP}/test_record_switch.py", f"{AP}/test_memory_cache.py", "tests/integration/rl_pipeline/test_rollout_parallel.py",
+    f"{AP}/test_record_switch.py", f"{AP}/test_memory_cache.py", f"{AP}/test_batched.py", "tests/integration/rl_pipeline/test_rollout_parallel.py",
     "tests/component/training/test_rollout_update_equivalence.py",
 ]
 
@@ -36,6 +36,8 @@ RP = "rl/training/rollout_parallel.py"
 LG = "rl/league/league.py"
 LR = "rl/league/league_runner.py"
 TR = "rl/training/train.py"
+BA = "rl/training/batched.py"
+AG = "rl/decision/agent.py"
 RW = "rl/rewards.py"
 ST = "evaluation/stats.py"
 VD = "evaluation/verdicts.py"
@@ -101,7 +103,7 @@ MUTATIONS = [
     # --- worker boundary ---
     (RP, "return [(idx, row, None) for idx, row, _identity in token_list]", "return token_list", "live identities are shipped across the process boundary"),
     (RP, "chunks = [base + (1 if i < remainder else 0) for i in range(n_workers)]", "chunks = [base for i in range(n_workers)]", "the remainder of the games is dropped"),
-    (RP, "pfsp_power=pfsp_power,\n                         stratify_0land_pct=stratify_0land_pct)\n        for chunk", "pfsp_power=None,\n                         stratify_0land_pct=stratify_0land_pct)\n        for chunk", "pfsp_power is not forwarded to the workers"),
+    (RP, "pfsp_power=pfsp_power,\n                         stratify_0land_pct=stratify_0land_pct, in_flight=in_flight)\n        for chunk", "pfsp_power=None,\n                         stratify_0land_pct=stratify_0land_pct, in_flight=in_flight)\n        for chunk", "pfsp_power is not forwarded to the workers"),
     (RP, "outcomes.extend(worker_outcomes)", "outcomes = list(worker_outcomes)", "only the last worker's outcomes survive the merge"),
     (RP, "games_played += played", "games_played = played", "only the last worker's game count survives"),
     (RP, "    for entry in entries:", "    for entry in entries[1:]:", "the first transition of a shipped buffer is lost"),
@@ -171,4 +173,26 @@ MUTATIONS = [
      'the record is always on'),
     (RP, 'buf.reward[i], buf.done[i], buf.memory[i])', 'buf.reward[i], buf.done[i], None)',
      'the worker drops the memory'),
+    # --- P7's batched collector (2026-12-27) ---
+    (BA, 'for g, out in zip(waiting, outs):', 'for g, out in zip(waiting, outs[::-1]):',
+     "a batch's rows go back to the wrong games"),
+    (BA, '            c = copy.copy(a)\n', '            c = a\n',
+     'games in flight share one agent (its recurrent state and record cache)'),
+    (BA, '                    torch.set_rng_state(g.torch_state)\n', '',
+     "one game's random stream is used for another"),
+    (AG, 'return F.pad(t, (0, 0, 0, n_keys - t.shape[2]))', 'return F.pad(t, (0, 0, n_keys - t.shape[2], 0))',
+     "a short record window is padded in front, so its keys no longer line up with lo and hi"),
+    (AG, 'out.append((masked_logits[i:i + 1, :w], value[i:i + 1], hidden[:, i:i + 1], full_mask[i:i + 1, :w]))',
+     'out.append((masked_logits[i:i + 1, :w], value[i:i + 1], hidden[:, :1], full_mask[i:i + 1, :w]))',
+     "every row of a batch is handed the first row's next hidden state"),
+    (TR, 'choice = {"opponent_deck_name": opp_name, "snapshot_path": snapshot_path, "training_seat": training_seat}',
+     'choice = pairing.__dict__.setdefault("shared", {})\n        choice.update(opponent_deck_name=opp_name, snapshot_path=snapshot_path, training_seat=training_seat)',
+     "the pairing choice is one shared dict, overwritten by the next game started"),
+    (BA, 'g = ended.pop(emit)', 'g = ended.pop(max(ended))',
+     'games are finished out of game order'),
+    (TR, 'pairing, n_games, horizon, rng, in_flight, device=device, record=record, on_game_end=on_game_end,\n            stratify_0land_pct=stratify_0land_pct)',
+     'pairing, n_games, horizon, rng, in_flight, device=device, record=record, on_game_end=on_game_end)',
+     'the batched league collection drops the stratified hands'),
+    (RP, 'stratify_0land_pct=stratify_0land_pct, in_flight=in_flight,\n    )', 'stratify_0land_pct=stratify_0land_pct,\n    )',
+     'the worker plays one game at a time whatever in_flight is'),
 ]
