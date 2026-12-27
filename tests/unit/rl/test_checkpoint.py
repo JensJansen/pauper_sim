@@ -176,7 +176,7 @@ def test_the_encoder_is_a_registered_child_of_its_deck_net():
     """Each deck owns its encoder, so it must ride along in the checkpoint --
     a saved policy would otherwise come back paired with random perception.
     MulliganNet holds a plain reference instead: it reads its deck's
-    embedding but trains via its own REINFORCE optimizer, which must not
+    embedding but trains via its own optimizer, which must not
     also step the encoder PPO owns."""
     net = DeckNetwork(_tiny_encoder(), non_targeting_n_actions=4)
     mull = MulliganNet(net.encoder)

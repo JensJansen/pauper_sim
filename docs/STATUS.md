@@ -3,8 +3,12 @@
 Where things stand. Update it when any of these change.
 
 - **Code:** `main`, in both repos, holds the memory arm and the engine's public game record: the branch
-  `memory-record` was merged into it on 2026-12-26 by fast-forward, while the arm's runs went on. The runs use harness
-  `57ad7ee` and engine `6478183`; only docs have changed since.
+  `memory-record` was merged into it on 2026-12-26 by fast-forward, while the arm's runs went on. The runs used harness
+  `57ad7ee` and engine `6478183`.
+- **Mulligan learner** (owner, 2026-12-27): `main` now trains the mulligan net by value regression with 10%
+  exploration, not REINFORCE (`src/rl/model/mulligan.py`). Every earlier net still loads and plays greedy games as
+  before, but a run launched from `main` trains its mulligan differently from `small_v2` and `small_v2_b`, so the
+  next experiment needs new baselines (`ROADMAP.md`, the deviation batch).
 - **Running:** the memory arm's runs (`experiments/2026-12-24_memory_record.md`), from 2026-12-26 13:51: run 1 to
   49,920 games per deck, then run 2 from scratch, each followed by its quality probes. Queued by
   `logs/memory_2026-12-25/run_memory.ps1 -Stage rest`; each step is logged in `logs/memory_2026-12-25/queue.log`. Due

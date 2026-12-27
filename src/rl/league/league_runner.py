@@ -209,7 +209,7 @@ def _next_batch_games(league_dir, total_games):
 
 
 # Mulligan transitions accumulate across iterations, flushed to a
-# REINFORCE update only every MULLIGAN_UPDATE_EVERY iterations rather
+# mulligan update only every MULLIGAN_UPDATE_EVERY iterations rather
 # than on each iteration's small, correlated batch.
 MULLIGAN_UPDATE_EVERY = 8
 
@@ -252,7 +252,7 @@ def _build_deck_stack(deck_names, vocab, fixed_tables, league_dir, hp, trunk_hid
         optimizers[name] = optimizer
 
     # Per-deck mulligan model: owns the pregame keep/mulligan + bottoming,
-    # trained by its own REINFORCE with a direct game-outcome reward,
+    # trained by its own value regression on the game's outcome,
     # decoupled from the main PPO above.
     mulligan_nets, mulligan_optimizers = {}, {}
     for name in deck_names:
@@ -435,7 +435,7 @@ def _mulligan_flush_due(ctx, iteration, n_iterations):
 
 
 def _flush_mulligan(ctx, mull_by_deck_accum, iteration, n_iterations, cumulative):
-    """Mulligan-model REINFORCE: one step per train deck on transitions
+    """Mulligan-model update: one step per train deck on transitions
     accumulated across the last MULLIGAN_UPDATE_EVERY iterations,
     flushed early on the session's final iteration so nothing is
     dropped at a session boundary. `cumulative` is the games/deck count
@@ -454,7 +454,7 @@ def _flush_mulligan(ctx, mull_by_deck_accum, iteration, n_iterations, cumulative
         total_n = sum(s["n"] for s in mull_stats.values())
         mean_loss = sum(s["loss"] for s in mull_stats.values()) / len(mull_stats)
         print(f"  iter {iteration}: mulligan model -- {total_n} transitions across {len(mull_stats)} decks, "
-              f"mean REINFORCE loss {mean_loss:.4f}", flush=True)
+              f"mean value-regression loss {mean_loss:.4f}", flush=True)
 
 
 def _snapshot_due(ctx, iteration, snapshot_every):

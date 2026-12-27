@@ -56,6 +56,8 @@ comment and a proposed fix are in its row of `engine/tests/oracle/REPORT.md`.
   recorded for later work.
 - **The owner, 2026-12-26, once the memory arm's runs had started:** every deviation waits, the rulings above
   included, until those runs resolve.
+- **The mulligan learner** (changed 2026-12-27, `STATUS.md`) also needs new baselines. Proposed: retrain them once,
+  with this batch, so its cost is paid once.
 
 ## Not scheduled
 

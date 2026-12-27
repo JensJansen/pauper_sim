@@ -1,24 +1,26 @@
-"""Tests for rl.model.mulligan: the per-deck mulligan reward function and
-MulliganNet's REINFORCE training.
+"""Tests for rl.model.mulligan: the per-deck mulligan reward function,
+MulliganNet's value learning and its exploration (choose), and its
+logging.
 
-The REINFORCE assertions in test_mulligan_net_shapes_and_reinforce_learning
-check direction after a single update step (does a positive-advantage
-reward for an action raise/lower that action's own probability?), which is
-what REINFORCE actually guarantees, rather than convergence past a
-threshold after many steps. Net init is seeded (torch.manual_seed(0))
-immediately before MulliganNet is constructed -- not just once at the top --
-so the test doesn't depend on how many random draws unrelated objects
-(e.g. SetTransformer, sized by TOKEN_FEATURE_DIM) consume first.
+The learning assertions check direction after a single update step (does a
+reward for the choice taken move that choice's own Q toward it?), rather
+than convergence past a threshold after many steps. Net init is seeded
+(torch.manual_seed(0)) immediately before MulliganNet is constructed -- not
+just once at the top -- so the test doesn't depend on how many random draws
+unrelated objects (e.g. SetTransformer, sized by TOKEN_FEATURE_DIM) consume
+first.
 """
+import collections
 import random
 
+import pytest
 import torch
 
 import game as _game
 from game.state import GameState, PlayerState
 from rl.model.arch import SetTransformer, pad_token_batch
 from rl.model.features import CardVocab, build_token_set
-from rl.model.mulligan import HAND, MulliganNet, decide, mulligan_reward, update
+from rl.model.mulligan import EPSILON, HAND, MulliganNet, choose, decide, mulligan_reward, update
 
 
 def test_mulligan_reward_shape():
@@ -40,8 +42,8 @@ def _hand_tokens(decklist, vocab, names, rng, k=7):
     return build_token_set(state, 0, vocab)
 
 
-def test_mulligan_net_shapes_and_reinforce_learning():
-    torch.manual_seed(0)  # deterministic net init: REINFORCE direction asserts are otherwise flaky
+def test_mulligan_net_shapes_and_value_learning():
+    torch.manual_seed(0)  # deterministic net init: the direction asserts are otherwise flaky
     random.seed(0)
 
     decklist = _game.parse_decklist_file("../data/mono_blue_terror.txt")
@@ -76,10 +78,9 @@ def test_mulligan_net_shapes_and_reinforce_learning():
     assert all(p.grad is None for p in shared.parameters()), (
         "a mulligan forward pass must never populate the shared encoder's .grad")
 
-    # REINFORCE direction: one update step, checking whether a
-    # positive-advantage reward moves probability mass toward the action
-    # that earned it -- on a fixed probe hand, once per direction, each from
-    # its own freshly re-seeded net so the two checks don't interfere.
+    # Direction: one update step moves the taken choice's Q toward the reward
+    # it earned -- on a fixed probe hand, once per direction, each from its
+    # own freshly re-seeded net so the two checks don't interfere.
     # MulliganNet has no dropout/stochastic layers, so decision() is a pure
     # deterministic function of the weights.
     probe_tokens, probe_scalars = _hand_tokens(decklist, vocab, names, rng), [0.0, 1.0]
@@ -88,41 +89,40 @@ def test_mulligan_net_shapes_and_reinforce_learning():
         torch.manual_seed(0)
         return MulliganNet(shared, hidden=32)
 
-    def _mull_prob(n):
+    def _q(n, action):
         with torch.inference_mode():
             vi, feat, kpm, _identities = pad_token_batch([probe_tokens])
             mine_summary, _token_reps = n.encode(vi, feat, kpm, feat[:, :, -1])
-            lg, _ = n.decision(mine_summary, torch.tensor([probe_scalars]))
-            return torch.softmax(lg, -1)[0, 1].item()
+            q, _ = n.decision(mine_summary, torch.tensor([probe_scalars]))
+            return q[0, action].item()
 
-    # Reward favors action=1 (mulligan): P(mulligan) must go up after one step.
-    net_up = _fresh_net()
-    opt_up = torch.optim.Adam([p for p in net_up.parameters() if p.requires_grad], lr=1e-2)
-    before_up = _mull_prob(net_up)
-    update(net_up, opt_up, [["decision", probe_tokens, probe_scalars, True, 1, mulligan_reward(True)]])
-    after_up = _mull_prob(net_up)
-    assert after_up > before_up, (
-        f"one REINFORCE step with a positive-advantage reward for action=1 must raise "
-        f"P(mulligan): {before_up:.4f} -> {after_up:.4f}")
-
-    # Reward favors action=0 (keep): P(mulligan) must go down after one step.
-    net_down = _fresh_net()
-    opt_down = torch.optim.Adam([p for p in net_down.parameters() if p.requires_grad], lr=1e-2)
-    before_down = _mull_prob(net_down)
-    update(net_down, opt_down, [["decision", probe_tokens, probe_scalars, True, 0, mulligan_reward(True)]])
-    after_down = _mull_prob(net_down)
-    assert after_down < before_down, (
-        f"one REINFORCE step with a positive-advantage reward for action=0 must lower "
-        f"P(mulligan): {before_down:.4f} -> {after_down:.4f}")
+    for action, won in ((1, True), (0, False)):  # a won mulligan raises Q(mulligan); a lost keep lowers Q(keep)
+        net = _fresh_net()
+        opt = torch.optim.Adam([p for p in net.parameters() if p.requires_grad], lr=1e-2)
+        before = _q(net, action)
+        update(net, opt, [["decision", probe_tokens, probe_scalars, True, action, mulligan_reward(won)]])
+        after = _q(net, action)
+        assert (after > before) == won, f"action {action}, won={won}: Q {before:.4f} -> {after:.4f}"
 
 
-def test_mulligan_net_bottom_branch_reinforce_direction():
+def test_choose_is_greedy_or_explores_epsilon_of_the_time_over_legal_entries():
+    q = torch.tensor([[0.3, -0.2, -1e8]])  # the third entry is illegal
+    idx, probs = choose(q, greedy=True)
+    assert idx == 0 and probs.tolist() == [1.0, 0.0, 0.0]
+    _idx, probs = choose(q, greedy=False)
+    assert probs.tolist() == pytest.approx([1 - EPSILON / 2, EPSILON / 2, 0.0])
+    torch.manual_seed(0)
+    picks = collections.Counter(choose(q, greedy=False)[0] for _ in range(4000))
+    assert picks[2] == 0 and abs(picks[1] / 4000 - EPSILON / 2) < 0.015, picks
+    assert choose(torch.tensor([[0.1, -1e8]]), greedy=False)[1].tolist() == [1.0, 0.0], "a forced keep never explores"
+
+
+def test_mulligan_net_bottom_branch_value_direction():
     """Exercises update()'s 'bottom' transition branch (torch.gather over
     token_reps using recorded cand_pos indices) end to end with a real
     recorded transition (decide()'s own output). Checks the same
     direction-not-convergence property as the 'decision' branch test: one
-    REINFORCE step with a positive-advantage reward for a candidate must
-    raise that candidate's probability."""
+    step with a reward of +1 for a candidate must raise that candidate's Q."""
     torch.manual_seed(0)
     random.seed(0)
 
@@ -149,7 +149,7 @@ def test_mulligan_net_bottom_branch_reinforce_direction():
         torch.manual_seed(0)
         return MulliganNet(shared, hidden=32)
 
-    def _bottom_probs(n):
+    def _bottom_q(n):
         with torch.inference_mode():
             vi, feat, kpm, _identities = pad_token_batch([tokens])
             mine_summary, token_reps = n.encode(vi, feat, kpm, feat[:, :, -1])
@@ -157,19 +157,19 @@ def test_mulligan_net_bottom_branch_reinforce_direction():
             cand_reps = token_reps[:, cand_pos, :]
             cm = torch.ones((1, len(cand_pos)), dtype=torch.bool)
             scores, _ = n.bottom(mine_summary, sc, cand_reps, cm)
-            return torch.softmax(scores, -1)[0]
+            return scores[0]
 
     # Reward a fixed target candidate (index 0 into cand_pos, not whatever
-    # decide() happened to greedily choose): P(target) must go up after one step.
+    # decide() happened to greedily choose): its Q must go up after one step.
     target = 0
     net_up = _fresh_net()
     opt_up = torch.optim.Adam([p for p in net_up.parameters() if p.requires_grad], lr=1e-2)
-    before = _bottom_probs(net_up)[target].item()
+    before = _bottom_q(net_up)[target].item()
     update(net_up, opt_up, [["bottom", tokens, scalars, cand_pos, target, 1.0]])
-    after = _bottom_probs(net_up)[target].item()
+    after = _bottom_q(net_up)[target].item()
     assert after > before, (
-        f"one REINFORCE step on update()'s 'bottom' branch with a positive-advantage "
-        f"reward for candidate {target} must raise its probability: {before:.4f} -> {after:.4f}")
+        f"one step on update()'s 'bottom' branch with a reward of +1 for candidate {target} must raise its Q: "
+        f"{before:.4f} -> {after:.4f}")
 
 
 def _net_and_vocab(decklist_path="../data/mono_blue_terror.txt"):
@@ -194,6 +194,10 @@ def test_decide_logs_keep_or_mulligan_weights_when_legal():
     assert ev["kind"] == "decision_weights" and ev["network"] == "mulligan_keep"
     assert {c["fixed_label"] for c in ev["candidates"]} == {"Keep", "Mulligan"}
     assert ev["chosen_index"] in (0, 1)
+    # greedy: the logged probability is the policy's own, one-hot on the choice, with each option's Q beside it
+    assert {c["index"]: c["probability"] for c in ev["candidates"]} == {ev["chosen_index"]: 1.0, 1 - ev["chosen_index"]: 0.0}
+    chosen = next(c for c in ev["candidates"] if c["index"] == ev["chosen_index"])
+    assert all(chosen["value"] >= c["value"] for c in ev["candidates"])
 
 
 def test_decide_skips_logging_a_mulligan_decision_forced_past_the_cap():

@@ -50,14 +50,14 @@ KINDS = {
                    "target_kl": "the early-stop threshold in force"},
     },
     "mulligan": {
-        "writer": "league_runner._run_session (per deck per REINFORCE flush)",
-        "fields": {"deck": "deck", "n": "mulligan decisions in the flush", "loss": "REINFORCE loss"},
+        "writer": "league_runner._run_session (per deck per mulligan flush)",
+        "fields": {"deck": "deck", "n": "mulligan decisions in the flush", "loss": "value-regression loss"},
     },
     "mulligan_audit": {
         "writer": "validation.mulligan_audit",
         "fields": {"deck": "deck or ALL", "decisions": "mulligan decisions audited", "mulligan_rate": "share mulliganed",
                    "by_land_count": "keep/mulligan by land count (natural games)",
-                   "probe_hands": "P(mulligan) on synthetic hands of every land count"},
+                   "probe_hands": "share mulliganed (greedy) on synthetic hands of every land count"},
     },
     "primary_vs_primary_round_robin": {
         "writer": "validation.round_robin_primary",

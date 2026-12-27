@@ -97,7 +97,7 @@ src/
                                memory=True, also the game record's memory block.
       deck.py                  DeckNetwork: one deck's encoder + trunk + critic +
                                pointer-net action head, trained end to end.
-      mulligan.py              Per-deck pregame mulligan model + its REINFORCE trainer.
+      mulligan.py              Per-deck pregame mulligan model + its value-learning trainer.
     decision/                 Turning an observation into a chosen action.
       action_bridge.py         Re-export of engine drl_env.action_bridge (kept so rl imports are unchanged).
       agent.py                 SeatAgent: per-seat dispatch (pregame -> mulligan
@@ -403,9 +403,15 @@ between decks but the card index mapping:
   for every pregame keep/mulligan/bottom decision, reading its own deck's
   `SetTransformer` output over the full hand token set. Holds that encoder
   by plain reference (not a registered child) and runs under
-  `torch.no_grad()`, so its own REINFORCE optimizer never steps the
+  `torch.no_grad()`, so its own optimizer never steps the
   encoder PPO owns. `SeatAgent` routes pregame decisions to it, everything
-  else to `DeckNetwork`. Trains on whole-game reward, decoupled from PPO.
+  else to `DeckNetwork`. Its heads are value estimates of the whole-game
+  reward (Q(keep), Q(mulligan), Q of each bottom pick, and V), each fit to
+  the outcome by squared error, decoupled from PPO. It takes the largest Q;
+  in training, a random legal choice `EPSILON` (10%) of the time. Until
+  2026-12-27 it was REINFORCE with an entropy bonus of 1.0, which held it
+  near a coin flip at every land count; the parameters are unchanged, so an
+  earlier net loads and plays greedy games exactly as before.
 
 Training is **PPO self-play** (`rl/training/train.py` rollout loop,
 `rl/training/ppo.py` update math). Mirror matches pool both seats into one
@@ -589,7 +595,7 @@ JSON line per record:
 - `kind: "ppo"` — per deck per iteration: `policy_loss`, `value_loss`,
   `entropy`, `explained_variance`, `buffer_size`/`batch_size` side by side
   (so a saturated minibatch ramp is visible), `cumulative_games`.
-- `kind: "mulligan"` — per deck per iteration REINFORCE loss/n.
+- `kind: "mulligan"` — per deck per mulligan flush, the value-regression loss/n.
 
 The primary-vs-training-league comparison and the other quality checks don't
 append here automatically every session -- they're validation/'s checks, on
@@ -662,7 +668,9 @@ Six checks today (the last three are the *history checks*, described after the l
   deck's current live + mulligan weights and queries fixed, seeded synthetic
   hands covering every land count 0-7 on demand, filling in the buckets
   natural self-play rarely or never draws. Both report keep/mulligan rate
-  plus an entropy figure for the decision.
+  (the probe: its greedy choice's, with the mean gap Q(mulligan) - Q(keep))
+  plus an entropy figure, which for a net trained since 2026-12-27 shows only
+  its exploration.
 
 **History checks** (`strength_history`, `policy_movement`, `progress_indicator`;
 report only -- they never stop or change training). They answer "is the league
@@ -761,16 +769,16 @@ entry per invocation (start and end games/deck, argv).
   - `explained_variance`: critic fit before the update
   - `adv_std`: raw advantage spread
   - `target_kl`: the early-stop threshold in force
-- `mulligan` -- league_runner._run_session (per deck per REINFORCE flush)
+- `mulligan` -- league_runner._run_session (per deck per mulligan flush)
   - `deck`: deck
   - `n`: mulligan decisions in the flush
-  - `loss`: REINFORCE loss
+  - `loss`: value-regression loss
 - `mulligan_audit` -- validation.mulligan_audit
   - `deck`: deck or ALL
   - `decisions`: mulligan decisions audited
   - `mulligan_rate`: share mulliganed
   - `by_land_count`: keep/mulligan by land count (natural games)
-  - `probe_hands`: P(mulligan) on synthetic hands of every land count
+  - `probe_hands`: share mulliganed (greedy) on synthetic hands of every land count
 - `primary_vs_primary_round_robin` -- validation.round_robin_primary
   - `deck`: deck
   - `games`: games vs OTHER decks (mirrors excluded since 2026-11-10; older lines counted each mirror game as a win)
@@ -886,7 +894,7 @@ JSON file (wired only through `--matchup` mode) — the replay viewer's input.
   fed to no reward. The **mulligan model** trains on its own reward
   (`WIN_REWARD` if the seat won, `LOSS_REWARD` otherwise — symmetric +/-1,
   matching `flat_win_loss_reward`'s scale), accumulated across several
-  league iterations per REINFORCE update.
+  league iterations per update.
 
   **Dense mana-burn shaping** (`with_dense_mana_burn_penalty`,
   `refund_on_loss=True`): a per-transition penalty for mana burnt at a

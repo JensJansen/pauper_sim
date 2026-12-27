@@ -150,5 +150,5 @@ def test_probe_land_count_stats_shape(monkeypatch):
     for _lc, s in stats.items():
         assert s["n"] == 2
         assert 0.0 <= s["p_mulligan_mean"] <= 1.0
-        assert 0.0 <= s["entropy_bits_mean"] <= 1.0
-        assert s["p_mulligan_spread"] >= 0.0
+        assert s["entropy_bits_mean"] == 0.0 and s["p_mulligan_spread"] in (0.0, 1.0)  # each hand's greedy choice
+        assert isinstance(s["q_gap_mean"], float)

@@ -16,13 +16,16 @@ Two data sources, both per deck:
      mulligan weights and queries fixed, seeded synthetic hands covering
      every land count 0-7 on demand (build_probe_hands_sampled and
      probe_land_count_stats below) -- fills in exactly the buckets (1) can't
-     reliably reach, and reports the P(mulligan) it lands on regardless of
-     what self-play happened to draw.
+     reliably reach, and reports the share of hands the greedy choice
+     mulligans regardless of what self-play happened to draw, with the mean
+     gap between the net's two keep_head outputs.
 
-Both report an entropy figure (entropy_bits, 0-1, of the keep/mulligan
-decision) alongside keep/mulligan rate -- a policy that always keeps has
-collapsed to ~0 bits regardless of whether the keep_rate itself still looks
-land-sensitive on average.
+Both report an entropy figure (entropy_bits, 0-1) beside the keep/mulligan
+rate: in (1) of the policy probability the game logged, in (2) of the greedy
+choice. Since 2026-12-27 the mulligan net chooses by value estimates with
+EPSILON exploration (rl.model.mulligan), so (1)'s entropy is the exploration
+rate's (0 in a greedy round robin) and (2)'s is always 0; read the rates and
+the gap. Before then, a REINFORCE policy that always kept showed as ~0 bits.
 
 The hand reconstruction (audit_land_counts) and the probe hands live here
 too: this check is their only user.
@@ -160,25 +163,31 @@ def build_probe_hands_sampled(decklist, vocab, land_counts=range(8), n_variants=
 
 def probe_land_count_stats(net, probes_by_lc, scalars=(0.0, 1.0)):
     """{land_count: {p_mulligan_mean, p_mulligan_spread, entropy_bits_mean,
-    n}} for hands built by build_probe_hands_sampled -- the sculpted-hand
-    counterpart to audit_land_counts' natural-game numbers: exact land
-    counts on demand instead of whatever self-play happened to draw. `net`
-    is the MulliganNet. Read-only, safe to call mid-training."""
+    q_gap_mean, n}} for hands built by build_probe_hands_sampled -- the
+    sculpted-hand counterpart to audit_land_counts' natural-game numbers:
+    exact land counts on demand instead of whatever self-play happened to
+    draw. `net` is the MulliganNet. Per hand, its greedy choice (mulligan
+    iff keep_head's mulligan output is the larger, what evaluation plays, for
+    a net of either trainer) and that gap, Q(mulligan) - Q(keep); so
+    p_mulligan_mean is the share of hands mulliganed, the spread 0 or 1, the
+    entropy 0. Read-only, safe to call mid-training."""
     sc = torch.tensor([list(scalars)], dtype=torch.float32)
     out = {}
     with torch.inference_mode():
         for lc, hands in probes_by_lc.items():
-            ps = []
+            ps, gaps = [], []
             for tokens in hands:
                 vocab_idx, features, key_padding_mask, _identities = pad_token_batch([tokens])
                 side_flag = features[:, :, -1]
                 mine_summary, _token_reps = net.encode(vocab_idx, features, key_padding_mask, side_flag)
-                logits, _value = net.decision(mine_summary, sc)
-                ps.append(torch.softmax(logits, dim=-1)[0, 1].item())
+                q, _value = net.decision(mine_summary, sc)
+                gaps.append((q[0, 1] - q[0, 0]).item())
+                ps.append(1.0 if gaps[-1] > 0 else 0.0)  # ties keep, as argmax does
             out[lc] = {
                 "p_mulligan_mean": sum(ps) / len(ps),
                 "p_mulligan_spread": max(ps) - min(ps),
                 "entropy_bits_mean": sum(_binary_entropy_bits(p) for p in ps) / len(ps),
+                "q_gap_mean": sum(gaps) / len(gaps),
                 "n": len(ps),
             }
     return out

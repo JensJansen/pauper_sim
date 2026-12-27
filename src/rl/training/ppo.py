@@ -117,7 +117,7 @@ def ppo_update(net, optimizer, buf, device, n_epochs=4, batch_size=64, gamma=0.9
                 adv_norm_floor=0.0, stats_out=None, max_token_rows=None):
     # ent_coef default 0.01: without an entropy bonus the policy collapses
     # onto a narrow low-branching behavior (pass, shrink its own board). The
-    # mulligan model has its own separate ENTROPY_COEF. League training
+    # mulligan model explores by its own EPSILON instead. League training
     # instead computes a per-session value via rl.training.train.ent_coef_schedule
     # and passes it in explicitly.
     #

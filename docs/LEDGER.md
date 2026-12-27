@@ -30,7 +30,8 @@ and `tests/component/action_space/PLAN.md`.
 | A network five times wider, on the baseline settings (arm A) | Unstable from the start, and lost at every age (27.9% at 50k). Lower learning rates fixed the update size, but not the inactive units or the critic. Capacity itself was never tested; the owner closed D10 (P8) on 2026-12-24: wider networks showed no gain. | R11 F1, F10 |
 | Averaging the weights of the last 8 or 24 snapshots | No gain (48.9% and 50.2%). | R11 F4 |
 | Resetting inactive units | No gain (48.1% against the control). | R11 O2 |
-| Learned mulligan against a fixed rule | No difference at convergence (50.5% [47.7, 53.3]). | R11 O3 |
+| Learned mulligan against a fixed rule | No difference at convergence (50.5% [47.7, 53.3]). Read in greedy play only, where the net kept nearly every hand; it said nothing of the policy in training (next line). | R11 O3 |
+| The mulligan learner: REINFORCE with an entropy bonus of 1.0 (2026-08 to 2026-12) | A near coin flip at every land count in all four leagues (P(mulligan) 0.24 to 0.58 on sculpted hands, 2026-12-27): against a ±1 reward the bonus settles it at π ∝ exp(Q). Greedy play kept dmir_terror's 0-landers; training mulliganed about 40% of good hands. Replaced 2026-12-27 by value regression with 10% exploration; its effect on strength is not yet measured. | `src/rl/model/mulligan.py` |
 | A critic that sees hidden information | No detectable gain in the step-0 test. | R11 O5 |
 | One deck-conditioned network shared by all decks | Transfer of 59.4% at 5k games, fading to 51.8% by 10k. | R11 O6 |
 | One-turn tactical overrides: take free lethal, chump-block a lethal attack, attack with everything | No change in score: one-turn tactics are not where the agents lose. | R12 G2 |
