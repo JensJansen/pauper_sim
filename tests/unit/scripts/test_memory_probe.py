@@ -167,7 +167,7 @@ def test_the_split_and_the_folds_are_by_deal(tmp_path):
     for a, _b, _d, _i, c, _n in tasks:
         empty = np.zeros(0, np.int64)
         np.savez_compressed(mp._task_path(tmp_path, a, "B", "d", 257, c), h=np.zeros((4, 3, 2), np.float16),
-                            game=np.array([0, 0, 1], np.int16), seat=np.array([0, 1, 0], np.int8),
+                            trunk=np.ones((4, 3, 2), np.float16), game=np.array([0, 0, 1], np.int16), seat=np.array([0, 1, 0], np.int8),
                             decision=np.arange(3, dtype=np.int32),
                             revealed_hand_row=np.array([2]), revealed_hand_name=np.array([5]),
                             revealed_hand_label=np.array([c == 1]),
@@ -178,6 +178,8 @@ def test_the_split_and_the_folds_are_by_deal(tmp_path):
                             "A|B|d|257|1|0", "A|B|d|257|1|0", "A|B|d|257|1|1"] and d["key"][6] == "A2|B|d|257|0|0"
     assert d["deal"][:6] == d["deal"][6:] == ["d|0|0", "d|0|0", "d|0|1", "d|1|0", "d|1|0", "d|1|1"]
     assert d["revealed_hand"].tolist() == [[2, 5, 0], [5, 5, 1], [8, 5, 0], [11, 5, 1]] and d["h"].shape == (4, 12, 2)
+    # --layer trunk_out reads the saved trunk array into the same slot
+    assert not d["h"].any() and mp._load_rows(tmp_path, tasks, 4, "trunk")["d"]["h"].all()
 
 
 def _pairwise_auroc(scores, labels, weights):
@@ -327,7 +329,8 @@ def test_one_chunk_is_s_games_replayed_as_played_with_labels_matching_the_live_s
     assert probe_games == s_games and all(r for r, _w, _t in probe_games), "the probe's games must be S's games"
     assert checked[0] > len(live) > 0
     kept = len(out["game"])
-    assert out["h"].shape == (4, kept, 8) and out["h"].dtype == np.float16 and kept > 0
+    assert out["h"].shape == out["trunk"].shape == (4, kept, 8) and out["h"].dtype == out["trunk"].dtype == np.float16
+    assert kept > 0 and not np.array_equal(out["h"], out["trunk"])
     assert len(out["opponent_casts_row"]) > 0 and out["opponent_casts_row"].max() < kept
     order = sorted(range(len(live)), key=lambda i: live[i][0])  # stable: seat 0's decisions first, each in order
     hidden = torch.stack([live[i][1] for i in order]).numpy()[out["decision"]]

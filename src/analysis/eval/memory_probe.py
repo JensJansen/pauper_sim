@@ -2,11 +2,16 @@
 record holds better than the baselines' networks do?
 
   python analysis/eval/memory_probe.py --arms small_v2_mem,small_v2_mem_b --baselines small_v2,small_v2_b \\
-      --ids 257,258,259 [--games 300] [--workers 6] [--stage play|fit|all] [--out ../logs/memory_probe.json]
+      --ids 257,258,259 [--games 300] [--workers 6] [--stage play|fit|all] [--layer gru_out|trunk_out] \
+      [--out ../logs/memory_probe.json]
 
 Run from src/. --stage play plays, labels and replays the games and writes one .npz per chunk of games into the
 directory named like --out without its suffix (../logs/memory_probe/); --stage fit reads them back, fits the
 regressions and writes the per-network metrics, the intervals and the verdict to --out; all (the default) does both.
+--layer picks the vector the regressions read: gru_out (the default, the registered protocol) or trunk_out, the GRU's
+input from the trunk (an unregistered floor, owner 2026-12-27: the decision alone, no recurrence; a baseline's sees
+only the board, an arm's the board and the record summary), whose verdict goes to --out with _trunk_out before the
+suffix. Chunk files from before trunk_out was saved hold only gru_out.
 Play uses every worker: keep it off a training window.
 
 THE REGISTERED PROTOCOL (docs/PLAN.md section 4 item 1, verbatim):
@@ -45,7 +50,8 @@ unit_health.replay_activations, which restarts the GRU per episode and takes pre
 stored actions. A memory network reads the seat's own record tape, built from the omniscient record exactly as its
 agent's cache builds it (record_tokens.RecordTape.extend: game.record.seat_view, then tokenize, over its memory_kinds;
 checked against the acting arm network's own tapes), so the acting network's replay equals its live forward. Kept:
-the GRU output h (gru_out, its 128 units in float16) at the decisions that carry an example, and the labels.
+the GRU output h (gru_out, its 128 units in float16) at the decisions that carry an example, the GRU's input from the
+trunk at the same rows (trunk_out, 128 units, float16; read only by --layer trunk_out), and the labels.
 
 Labels, pure functions of the omniscient record prefix at a decision (_Tracker; tested on hand-built records):
 - revealed_hand (T1): the names n of every move into the opponent's hand this seat saw (seat_view(e, seat)["card"] ==
@@ -262,7 +268,8 @@ def _same_prefix(live, rebuilt):
 
 def play_chunk(arm, base, deck, ident, chunk, n_games, networks, dirs):
     """One chunk of S's games (module docstring), labelled and replayed through every network of `networks` (league names,
-    dirs[name] its directory). Returns the arrays play_task saves: h [networks, kept rows, hidden] float16 and, per kept
+    dirs[name] its directory). Returns the arrays play_task saves: h (gru_out) and trunk (trunk_out), each [networks,
+    kept rows, hidden] float16, and, per kept
     row, its game (index in the chunk), seat and decision (its index among the chunk's decisions, seat 0's first, in
     game order), plus each target's examples (row, vocab index, label)."""
     decklists, vocab, deck_ctxs, _tables = play._pool()
@@ -304,16 +311,18 @@ def play_chunk(arm, base, deck, ident, chunk, n_games, networks, dirs):
         assert [m[1] for m in live] == [m[1] for m in rebuilt] and all(_same_prefix(*p) for p in pairs.values()), \
             "the rebuilt record tapes must match the acting arm network's own"
     keep = [i for i, (_g, _s, t1, t2, t3) in enumerate(rows) if t1 or t2 is not None or t3]
-    h = []
+    h, trunk = [], []
+    keep_idx = torch.as_tensor(keep, dtype=torch.long)
     for name in networks:
         net = nets[name][0].eval()
         if net.encoder.memory:
             for buf, mem in zip(seat_bufs, memory[net.encoder.memory_kinds]):
                 buf.memory = mem
-        gru_out = unit_health.replay_activations(net, seat_bufs)["gru_out"]
-        h.append(gru_out[torch.as_tensor(keep, dtype=torch.long)].to(torch.float16).numpy())
+        acts = unit_health.replay_activations(net, seat_bufs)
+        h.append(acts["gru_out"][keep_idx].to(torch.float16).numpy())
+        trunk.append(acts["trunk_out"][keep_idx].to(torch.float16).numpy())
     idx = vocab.name_to_index
-    out = {"h": np.stack(h), "game": np.array([rows[i][0] for i in keep], np.int16),
+    out = {"h": np.stack(h), "trunk": np.stack(trunk), "game": np.array([rows[i][0] for i in keep], np.int16),
            "seat": np.array([rows[i][1] for i in keep], np.int8), "decision": np.array(keep, np.int32)}
     for target in TARGETS:
         ex = []
@@ -473,9 +482,9 @@ def verdict(intervals):
     return {"better": better, "worse": worse, "credited": len(better) >= 2 and not worse}
 
 
-def _load_rows(data_dir, tasks, n_networks):
-    """Every task's arrays, concatenated per deck: {deck: {"h", "key" (each row's game key), "deal" (its deal key),
-    target examples}}."""
+def _load_rows(data_dir, tasks, n_networks, layer="h"):
+    """Every task's arrays, concatenated per deck: {deck: {"h" (the saved array `layer`: "h", gru_out, or "trunk",
+    trunk_out), "key" (each row's game key), "deal" (its deal key), target examples}}."""
     parts = collections.defaultdict(list)
     for arm, base, deck, ident, chunk, _n in tasks:
         with np.load(_task_path(data_dir, arm, base, deck, ident, chunk)) as z:
@@ -484,8 +493,8 @@ def _load_rows(data_dir, tasks, n_networks):
     for deck, chunks in parts.items():
         offset, h, keys, deals, ex = 0, [], [], [], {t: [] for t in TARGETS}
         for prefix, deal, z in chunks:
-            assert z["h"].shape[0] == n_networks, "a task file from another set of networks"
-            h.append(z["h"])
+            assert z[layer].shape[0] == n_networks, "a task file from another set of networks"
+            h.append(z[layer])
             keys += [f"{prefix}|{g}" for g in z["game"]]
             deals += [f"{deal}|{g}" for g in z["game"]]
             for t in TARGETS:
@@ -608,9 +617,12 @@ def read(fits, arms, baselines, device, resamples=RESAMPLES, seed=0):
     return out, verdict(intervals), len(test_games)
 
 
-def fit_stage(data_dir, tasks, arms, baselines, out_path, device):
+PROBE_LAYERS = {"gru_out": "h", "trunk_out": "trunk"}  # --layer: the saved array it reads
+
+
+def fit_stage(data_dir, tasks, arms, baselines, out_path, device, layer="gru_out"):
     networks = list(arms) + list(baselines)
-    data = _load_rows(data_dir, tasks, len(networks))
+    data = _load_rows(data_dir, tasks, len(networks), PROBE_LAYERS[layer])
     decklists, vocab, _ctxs, _tables = play._pool()
     # the labels' names are decklist names; a card's other face shares its vocab index (Sagu Wildling, Roost Seek)
     by_index = {vocab.name_to_index[n]: n for dl in decklists.values() for n, _qty in dl}
@@ -618,7 +630,7 @@ def fit_stage(data_dir, tasks, arms, baselines, out_path, device):
     targets, rule, n_test = read(fits, arms, baselines, device)
     for t in targets.values():
         t["kept_names"] = {d: [by_index[i] for i in names] for d, names in t.get("kept_names", {}).items()}
-    summary = {"arms": list(arms), "baselines": list(baselines), "networks": networks, "test_games": n_test,
+    summary = {"arms": list(arms), "baselines": list(baselines), "networks": networks, "layer": layer, "test_games": n_test,
                "targets": targets, **rule}
     for target, t in targets.items():
         if "interval" not in t:
@@ -641,6 +653,8 @@ def main(argv=None):
     ap.add_argument("--games", type=int, default=300, help="games per (pairing, deck, id), as compare_arms")
     ap.add_argument("--workers", type=int, default=6)
     ap.add_argument("--stage", choices=("play", "fit", "all"), default="all")
+    ap.add_argument("--layer", choices=tuple(PROBE_LAYERS), default="gru_out",
+                    help="the vector the regressions read (module docstring)")
     ap.add_argument("--out", default="../logs/memory_probe.json")
     args = ap.parse_args(argv)
     arms, baselines = args.arms.split(","), args.baselines.split(",")
@@ -663,7 +677,10 @@ def main(argv=None):
               f"in {data_dir}")
     if args.stage in ("fit", "all"):
         device = "cuda" if torch.cuda.is_available() else "cpu"
-        fit_stage(data_dir, tasks, arms, baselines, args.out, device)
+        out = Path(args.out)
+        if args.layer != "gru_out":
+            out = out.with_name(f"{out.stem}_{args.layer}{out.suffix}")
+        fit_stage(data_dir, tasks, arms, baselines, out, device, args.layer)
 
 
 if __name__ == "__main__":

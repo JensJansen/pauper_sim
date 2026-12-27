@@ -210,7 +210,8 @@ src/
                                arm-by-baseline games, replays every decision through all four networks of the
                                seat's deck, and reads three targets only the record holds (revealed hand
                                cards, Brainstorm's top card, the opponent's last-turn casts) from the GRU
-                               output with logistic regressions; --stage play|fit|all, a JSON verdict.
+                               output with logistic regressions; --stage play|fit|all, a JSON verdict;
+                               --layer trunk_out reads the GRU's input instead (the no-recurrence floor).
   webapp/                  GIT SUBMODULE (github.com/JensJansen/pauper-sim-replay)
                            — `git submodule update --init` after a plain clone.
                            frontend/ (the React app, built with npm) + app.py

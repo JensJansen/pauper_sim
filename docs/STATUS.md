@@ -9,14 +9,12 @@ Where things stand. Update it when any of these change.
   exploration, not REINFORCE (`src/rl/model/mulligan.py`). Every earlier net still loads and plays greedy games as
   before, but a run launched from `main` trains its mulligan differently from `small_v2` and `small_v2_b`, so the
   next experiment needs new baselines (`ROADMAP.md`, the deviation batch).
-- **Running:** the memory arm's runs (`experiments/2026-12-24_memory_record.md`), from 2026-12-26 13:51: run 1 to
-  49,920 games per deck, then run 2 from scratch, each followed by its quality probes. Queued by
-  `logs/memory_2026-12-25/run_memory.ps1 -Stage rest`; each step is logged in `logs/memory_2026-12-25/queue.log`. Due
-  about 10:00 to 11:00 on 2026-12-27 (run 2 on 10 workers, run 1 on 6; the CPU has 6 cores, 12 threads). Run
-  nothing heavy until it ends.
-- **Replay site** (owner, 2026-12-26; a lean run publishes nothing itself): the two baselines' round robins, 20 games
-  each, since 2026-12-26. When run 1 ends, `logs/memory_2026-12-25/publish_replays.py` adds its own and its stats, on
-  the same seeds: every set deals the same hands, so only the agents' play differs.
+- **Running:** nothing from the training queue. The memory arm's runs (`experiments/2026-12-24_memory_record.md`) and
+  their quality probes ended on 2026-12-27 at 08:26 (`logs/memory_2026-12-25/queue.log`).
+- **Replay site** (owner, 2026-12-26; a lean run publishes nothing itself): round robins of 20 games each, on the same
+  seeds, so every set deals the same hands and only the agents' play differs. The two baselines' since 2026-12-26; the
+  memory arm's run 1 (`small_v2_mem`), with its training stats, since it ended (webapp `fc05cae`, by
+  `logs/memory_2026-12-25/publish_replays.py`).
 - **Scope:** the 4-deck small league (`training_configs/small_league.json`: rakdos_madness, dmir_terror, elves,
   mono_red_rally).
 - **Recipe:** v2 (`training_configs/small_v2.json`). The learning rate falls linearly from 2e-4 to 2e-5 over the run

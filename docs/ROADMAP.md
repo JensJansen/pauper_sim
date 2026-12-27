@@ -5,10 +5,39 @@ its result becomes a line in `LEDGER.md`. Citations such as R12 G5 are the docum
 
 ## Open work, in order
 
-1. **Memory: a public record of the whole game** (owner, 2026-12-24). In training since 2026-12-26:
-   `experiments/2026-12-24_memory_record.md`.
-2. **The opponent's hand as an auxiliary target** (owner, 2026-12-24: the experiment after the memory record). A head
-   predicts the opponent's hand from the record; the true hand is a training label only, never an input.
+1. **Memory: a public record of the whole game** (owner, 2026-12-24). Runs ended 2026-12-27: a fail. S = 48.7%
+   [47.9, 49.5] and the record not credited. The arm doesn't read its record (item 2). Results still to be written
+   into `experiments/2026-12-24_memory_record.md`.
+2. **Teach the agent to read its record: auxiliary targets** (owner, 2026-12-24: the opponent's hand, the experiment
+   after the memory record; owner, 2026-12-27: widened to a training mechanism for reading the record). The true
+   hand, and every other label below, is a training label only, never an input.
+   - **Why.** The memory arm's record holds exact answers that the board doesn't, and the arm reads none of them. The
+     probes ran on the vector before the GRU, which reads only the current decision (owner, 2026-12-27, unregistered:
+     `memory_probe.py --layer trunk_out`). Each figure is the mean of the two runs on that side.
+
+     | Fact | Baselines (board only) | Arm (board + record) |
+     |---|---|---|
+     | Revealed card still in the opponent's hand (AUROC) | 0.84 | 0.84 |
+     | Opponent's casts last turn (mean AUROC) | 0.85 | 0.83 |
+     | Top card after Brainstorm (accuracy) | 29% | 29% |
+
+     The record answers all three almost exactly. Win/loss reward over 50k games per deck taught the arm none of it,
+     so the record needs a direct training signal.
+   - **The mechanism.** Small prediction heads, trained by their own losses beside PPO in the same update. They read
+     the record's path into the network: the record query's row, or the trunk output it feeds. Their gradient then
+     reaches the record reader directly, instead of only through the policy's win/loss signal. Targets, each a label
+     computed from the engine's state at the decision:
+     - **the opponent's hand**, by name (the original item);
+     - **the three facts the probes test:** revealed cards still in hand, the top of the seat's library after a
+       put-back, and the opponent's casts in its last turn.
+   - **What to settle before building.** How much each auxiliary loss counts against PPO (a short screen). And
+     whether to train on the probes' own facts: if so, the probes stop being an independent test and only check that
+     the heads trained, which leaves S as the deciding test.
+   - **The test.** As the memory arm's: the gate, then two runs, S against the baselines, plus the probes, trunk
+     output included.
+   - **Open with it.** A cheaper record reader, so the next runs cost less. For example: only the record query reads
+     the record, not every card token; a shorter window; fewer kinds. And whether the GRU earns its place (Not
+     scheduled, drop the GRU).
 3. **P5, explicit decision context.** Add a one-hot of the pending decision's kind to the scalars, and a token flag for
    the object it concerns. The agents currently infer the decision from their previous action: removing it drops
    `dmir_terror` to 4.3% (R12 G5).
@@ -61,8 +90,21 @@ comment and a proposed fix are in its row of `engine/tests/oracle/REPORT.md`.
 
 ## Not scheduled
 
-Nothing measured points at these yet:
+Deferred by the owner, or with nothing measured pointing at them yet:
 
+- **Drop the GRU** (owner, 2026-12-27: explore further at a future date). The agents don't seem to read the GRU's
+  carried memory; only their previous move matters. In the full quality probes, each against the unchanged network:
+  - **The GRU's state zeroed at every decision:** no loss. 50 to 51% at 20k games (Phase 3a,
+    `logs/phase3a/probe_*_103_full.json`); at 50k, 47% [42, 52] for `small_v2` and 50% [45, 55] for `small_v2_b`
+    (snapshot 259, `logs/memory_2026-12-25/gru_ablation_*_259_full.json`).
+  - **The previous-action input removed:** 44% and 41% at 50k (9 to 13 points lost at 20k). Removing both scores 31%
+    and 41%: in `small_v2` the state stands in for the previous action when that input is gone.
+  - **The memory probes** read the record facts less well after the GRU than before it.
+  - **The likely change:** a model without the GRU feeds the previous-action and pointer inputs to the trunk, and its
+    heads read the trunk output. Make it with a baseline retrain, so that arm and baselines change together; the
+    check is the retrained baselines at about 50% against today's. Little compute is saved: the GRU is small.
+  - **To look at first:** `dmir_terror` and `rakdos_madness` lean down by about 5 points when the state is zeroed
+    (both leagues pooled, within noise); about 500 games per deck would settle it.
 - **Adaptive entropy.** A per-deck entropy coefficient steered toward a target entropy. Against it: the optimization
   is healthy. For it: exploration is narrow, with sampled play only about 4 points weaker than greedy (R12 G6). Entropy
   varies 14 to 29% from one iteration to the next, so a controller needs a smoothed input.
