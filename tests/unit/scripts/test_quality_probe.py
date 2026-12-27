@@ -1,9 +1,9 @@
 """analysis/eval/quality_probe.py: the absolute-quality probes, on short games between small random networks.
 
-ProbeAgent.decide duplicates rl.decision.agent._seat_step, so the first test pins that in mode none it plays exactly like
-SeatAgent (same winners, turn counts, actions and values on the same seeds), with a baseline network and with a memory
-network (which reads its game record); the rest pin the summary's schema, the behavior probes' board reads (_watch) and
-the life counterfactual."""
+ProbeAgent.decide duplicates SeatAgent.decide (begin, _forward, _finish), so the first test pins that in mode none it
+plays exactly like SeatAgent (same winners, turn counts, actions and values on the same seeds), with a baseline network
+and with a memory network (which reads its game record); the rest pin the summary's schema, the behavior probes' board
+reads (_watch) and the life counterfactual."""
 import pytest
 import torch
 

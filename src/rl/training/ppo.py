@@ -318,7 +318,7 @@ def ppo_update(net, optimizer, buf, device, n_epochs=4, batch_size=64, gamma=0.9
                 # hidden=None -> zeros: every episode replays from the same
                 # start state used during collection, avoiding stale hidden state.
                 # What the previous recorded action pointed at (card + feature row), read from the previous step's own
-                # tokens -- identical to what the rollout agent carried (rl.decision.agent._seat_step).
+                # tokens -- identical to what the rollout agent carried (rl.decision.agent._finish).
                 prev_pointer_mb = previous_pointer_inputs(vocab_idx, features, prev_grid.reshape(-1).tolist(),
                                                           (n_seq, max_steps), n_fixed)
                 logits, values_pred, _h = net(mine_summary, theirs_summary, scalar_mb, token_reps,

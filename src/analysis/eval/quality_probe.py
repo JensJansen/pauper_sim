@@ -106,9 +106,9 @@ def _set_life_one(scalar_t, k):
 
 class ProbeAgent(A.SeatAgent):
     """A SeatAgent with an override rule, memory ablations and instrumentation. Its decide() duplicates
-    rl.decision.agent._seat_step (it needs the forward's inputs for the counterfactuals), a memory network's game record
-    included: it reads it through SeatAgent's own per-seat record cache (_memory_callable), after the forced-move return
-    as _seat_step does. tests/unit/scripts/test_quality_probe.py pins that mode none plays exactly like SeatAgent, with a
+    SeatAgent.decide (begin, rl.decision.agent._forward and _finish: it needs the forward's inputs for the
+    counterfactuals), a memory network's game record included: it reads it through SeatAgent's own per-seat record cache
+    (_memory_callable), after the forced-move return as SeatAgent.begin does. tests/unit/scripts/test_quality_probe.py pins that mode none plays exactly like SeatAgent, with a
     baseline and with a memory network, to catch drift. Its DecisionResult carries no memory: quality_probe never
     records transitions."""
 

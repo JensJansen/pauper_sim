@@ -3,8 +3,7 @@
 **Status:** planned 2026-12-27; the owner answered all ten questions the same day (at the end). The owner, 2026-12-27:
 P7 is the next item to implement, all of it (steps 0 to 6), before any other work; it applies from the next batch of
 training runs. The plan is final: its one condition, the broader bitwise check of the row memo (question 5), passed
-on 2026-12-27 (2,064 games, every one identical). Step 0 is done (2026-12-27, results under Steps); nothing else
-below has been implemented.
+on 2026-12-27 (2,064 games, every one identical). Steps 0 and 1 are done (2026-12-27, results under Steps).
 
 ## Goal and constraint
 
@@ -263,6 +262,24 @@ it fails, question 8, about 2 hours more).
   (it ran first, right after the 12 recording processes ended). The memory runs agree within 3.4%. The shares match
   the under-load ones above to within a point (94.6 against 95.5%, 92.2 against 93.2%). Every gain is to be measured
   against a baseline taken in the same sitting, alternating, not against these absolute times.
+
+**Step 1 results (2026-12-27).** Refactor only, as built:
+- `rl/training/train.py`: `_GameRun` holds one game of `collect_rollout`, from its layout to the terminal flush.
+  `start(rng, ...)` makes the game's own draws after the pairing's (starting player, then the stratify roll) and
+  returns `run_multiplayer_game`'s arguments; `choose_action` is `before_decision` (the turn guard, the pool reading),
+  the agent's decision and `after_decision` (its recording); `on_single_pip_burn` and `finish` as before.
+  `collect_rollout` keeps its signature, its draw order and its output.
+- The per-game pairing choice: `_make_league_pairing` returns the game's choice as the layout's optional fifth
+  element, a new dict per game; `_GameRun.finish` stamps it onto the game's state as `state.pairing_choice`, beside
+  `state.mulligan_stratified`, and `collect_rollout_league`'s `on_game_end` reads it there. The shared `choice_sink`
+  is gone (hazard 2).
+- `rl/decision/agent.py`: `_seat_step` is gone. `_build_decision` prepares (a forced move returns there), `_forward`
+  runs the network and masks, `_finish` samples or argmaxes and builds the entry. `SeatAgent.decide` is `begin`
+  (pregame, forced, or a `PendingDecision` with the seat's recurrent inputs and record read) plus `_forward` plus
+  `complete`.
+- Gate: G2 identical in every field of all 6 cases; the agent-pipeline component (51 tests, pins included), the
+  training component and the training integration tests (61) pass; the unit tests pass but for D-72's test, which
+  fails by design. Every planted bug anchored in the two files still matches its text once.
 
 **Expected gain.**
 - Batching alone, simulated on real rounds: 1.36 times faster collection.

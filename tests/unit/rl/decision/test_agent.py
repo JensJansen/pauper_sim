@@ -103,7 +103,7 @@ def test_mulligan_net_branch_routes_and_records():
 def test_main_fixed_table_has_no_pregame_action():
     # Fixed-table invariant: the main net's table has zero pregame actions,
     # so its legal mask is all-False in a pregame state and SeatAgent must
-    # intercept before _seat_step.
+    # intercept before the decision is built (SeatAgent.begin).
     decklist, _vocab, state = _mulligan_decision_state()
     ftable = build_fixed_action_table(decklist)
     assert not any(drl_env.legal_action_mask(state, ftable)), (
@@ -198,7 +198,7 @@ def test_resolve_pointer_identity_finds_controller_by_membership_search():
     assert _resolve_pointer_identity(state, stack_entry) == {"name": "Counterspell", "slot": None, "controller": 1}
 
 
-def test_seat_step_logs_decision_weights_end_to_end_in_a_real_game():
+def test_decisions_log_their_weights_end_to_end_in_a_real_game():
     """Integration check against a real short self-play game -- exercises the
     full top-K + real-Permanent/stack-entry identity resolution path, not
     just fabricated inputs. A real game has plenty of forced (sole-legal)

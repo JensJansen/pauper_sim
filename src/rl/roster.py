@@ -34,7 +34,7 @@ def _load_roster(manifest_path):
 def build_pool(manifest_path=DECK_MANIFEST, vocab_path=VOCAB_PATH, token_defs=TOKEN_DEFS):
     """Returns (decklists, vocab, deck_ctxs, fixed_tables), all dicts keyed
     by deck name, plus the one shared vocab. deck_ctxs[name] = (vocab,
-    fixed_table), the tuple rl.decision.agent._seat_step expects.
+    fixed_table), the tuple rl.decision.agent._build_decision expects.
 
     token_defs: token/pseudo-card CardDefs to reserve vocab indices +
     choosable-name actions for. A pool running cards that make other tokens
