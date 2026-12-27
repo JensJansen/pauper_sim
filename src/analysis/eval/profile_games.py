@@ -15,8 +15,8 @@ one process, one CPU thread; --games games per ordered deck pairing, mirrors inc
                                    POINTER for a pick among board tokens
 --cprofile N also plays the same games under cProfile and prints the N costliest functions by cumulative time (profiling inflates
 interpreter overhead, so read those shares as indicative).
-This is the baseline the throughput work (P7 in docs/PLAN.md) is measured against. It plays games, so keep
-it off a training window (6-core budget)."""
+This is the baseline the throughput work (P7, docs/experiments/2026-12-27_p7_throughput.md) is measured against. It
+plays games, so keep it off a training window (6-core budget)."""
 import argparse
 import collections
 import contextlib
