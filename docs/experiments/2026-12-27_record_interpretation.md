@@ -99,6 +99,14 @@ edited decisions at which its T2 probe's prediction switches to the new top card
   distributions and the change in value, each with its interval. A correct reaction has no clear standard, since the
   top card bears on some decisions and not others, so they are read beside the stages' verdicts.
 - The thresholds 50%, 10% and 90% are judgment, not derived (owner accepted them).
+- **Two readouts added beside the rule** (owner, 2026-12-27, after the pilot, before any full result). A stage's
+  probe that can't read the top card still "follows" as often as it happens to name the new card, so a weak probe
+  lands between 10% and 50% by construction. Reported per stage with intervals:
+  - **the chance line:** how often the probe's prediction on the true record is already the new card, the follow
+    rate of a probe that ignores the edit;
+  - **the follow rate where right:** the follow rate counted only at decisions where the probe named the true top
+    card before the edit.
+  A "partial" means something only above the chance line.
 
 **What A says.**
 - **Stage 1 doesn't follow the edit:** the reader never picks up the top card.

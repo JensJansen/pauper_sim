@@ -2,6 +2,8 @@
 (they have to mutate it and restore it), so here we demand they all held and that enough of them ran, that every
 decision made over a library was checked, plus negative controls: a planted library leak, in the tokens or in the
 legal-action mask, fails the hidden checks, and a column swap is what the mirror comparison undoes."""
+import os
+
 import numpy as np
 import pytest
 
@@ -28,7 +30,19 @@ def test_metamorphic_property_holds_on_every_checked_decision(frames, flag, what
     assert not failed, f"{what}: {len(failed)}/{len(checked)} decisions, e.g. frame {failed[0]}"
 
 
-@pytest.mark.parametrize("kind", ec.LIBRARY_KINDS)
+# KNOWN DEVIATION, test harness (not game rules, so no D-id): disabled by the owner on 2026-12-27, to revisit later
+# with test_l1_oracle's coverage gate (ROADMAP.md, Not scheduled). The mutation sweep's 5-deck corpus
+# (tests/component/encoder/mutations.py, ENV) holds no card that makes these decisions (Ancient Stirrings is
+# monster_tron's; surveil comes from Conduit Pylons and Tocasia's Dig Site), so these two cases can never pass under
+# it, and with the sweep's -x every mutation that gets past them counts as caught. They are skipped under that corpus
+# only; the full corpus reaches them, and the full suite still runs them.
+SWEEP_UNREACHED = {"ancient_stirrings", "surveil"}
+
+
+@pytest.mark.parametrize("kind", [
+    pytest.param(k, marks=pytest.mark.skipif(bool(os.environ.get("ENCODER_CORPUS_DECKS")) and k in SWEEP_UNREACHED,
+                                             reason="known deviation (2026-12-27): the sweep's corpus never reaches it"))
+    for k in ec.LIBRARY_KINDS])
 def test_every_decision_made_over_a_library_was_checked(frames, kind):
     kept = [f for f in frames if f.pending_kind == kind]
     assert kept, f"the corpus reaches no {kind} decision: its hidden-information check never ran"
