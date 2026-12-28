@@ -61,48 +61,20 @@ its result becomes a line in `LEDGER.md`. Citations such as R12 G5 are the docum
 
 ## The deviation batch
 
-**Under way since 2026-12-28** (plan, rulings and progress: `docs/experiments/2026-12-28_deviation_batch.md`). Fixed
-so far: D-72 (its siblings included), D-74, D-78, D-80, D-82, D-84, D-88, D-89, D-92 and D-93, and the new D-95, D-96,
-D-97 and D-99; D-94 and the new D-98 authorized by the owner. Found while fixing D-82: a mana filter's gate that didn't
-hold a sacrifice cost's only fodder back (fixed), and D-100, open for the owner's ruling (a Wall of Roots its own
-counter kills mid-payment is judged gone at once, though it stays until the payment is over). The table below is as it
-stood before the batch.
+**Done 2026-12-28** (plan, rulings and outcome: `docs/experiments/2026-12-28_deviation_batch.md`; the ledger:
+`engine/tests/oracle/REPORT.md`, History). Every unauthorized deviation is fixed: D-72 (its siblings included), D-74,
+D-78, D-82, D-84, D-88, D-89 and D-93. So are the open D-92 and, on the owner's word, the authorized D-80, with the new
+D-95, D-96, D-97 and D-99, found during the batch, D-100, found while fixing D-82 (a Wall of Roots its own counter
+kills mid-payment now stays until the payment is over, the owner choosing the real rule), and D-101, found by the
+closing soak (an Urza's land tapped "for B" made {C}). The owner authorized D-94 and the new D-98. Also found while
+fixing D-82, and fixed: a mana filter's gate that didn't hold a sacrifice cost's only fodder back. Every checkpoint
+is void (the phase input, the action table and the encoder all changed); the old agents are being deleted (owner:
+another agent's job), and test C's six runs start after that (`experiments/2026-12-28_injected_facts.md`, Between the
+batch and the launch).
 
-**Unauthorized deviations** (owner's definition, 2026-12-24, in CLAUDE.md): known and highly unimpactful, but fixing
-one would make the active agents' training stale. They stay for now; at a point the owner chooses, all are fixed
-together, accepting the cost to prior agents: between experiments (owner, 2026-12-24), since an experiment's arms and
-baselines must play the same game. Each one's rule, its test (which fails by design), the code that carries its
-comment and a proposed fix are in its row of `engine/tests/oracle/REPORT.md`.
-
-| Id | What | League decks it reaches |
-|---|---|---|
-| D-72 | The agent never sees the five cards Lead the Stampede shows its caster; a memory network sees them in its record | `elves` |
-| D-74 | A combat damage step checks the defender's life after each part of it, not once after the whole | `dmir_terror` (Unexpected Fangs) |
-| D-78 | Rooftop Percher gains its 3 life even when every card it targeted has left the graveyard | none (`monster_tron`) |
-| D-82 | Saruli Caretaker is never counted as mana when the engine judges whether a cost is payable | none (`spy_combo`) |
-| D-84 | Masked Vandal's enters trigger resolves when its target has left the battlefield | `elves` |
-| D-88 | With a first striker in combat, all combat damage is dealt in one step, where 510.4 has two | `mono_red_rally` (Reckless Lackey) |
-| D-89 | Lead the Stampede and Ancient Stirrings put the chosen cards into the hand only once the rest are ordered | `elves` |
-| D-93 | Throne of the Dead Three leaves out every revealed copy of the chosen creature's name, not only the one it puts onto the battlefield | `elves` (Avenging Hunter), long games only |
-
-- **D-88, D-89 and D-93** were classed by the coordinator under the owner's delegation, for the owner's review. The
-  owner, 2026-12-26: not fixed now, kept on record for later work, with the batch.
-- **Pairings:** fix D-72 with D-89 (both Lead the Stampede) and D-74 with D-88 (both `combat_damage_step`). D-88 is
-  the largest, since its added priority window likely needs a new step in the agents' phase input.
-- **D-82: extremely high risk, fix it with extreme caution** (owner), since that exclusion is what keeps the supply
-  count from overcounting, and an overcount strands a payment the engine cannot rewind.
-- **Open, for the owner's ruling:** D-92, cascade can't cast a prototype card prototyped (`monster_tron` only), and
-  D-94, since D-85 a bestowed Nyxborn Hydra whose host a resolving spell destroys becomes a creature only at the next
-  state-based check (`elves`; the order of events only). The owner, 2026-12-26: neither is fixed now, and both stay
-  recorded for later work.
-- **The owner, 2026-12-26, once the memory arm's runs had started:** every deviation waits, the rulings above
-  included, until those runs resolve.
-- **The mulligan learner** (changed 2026-12-27, `STATUS.md`) also needs new baselines. Proposed: retrain them once,
-  with this batch, so its cost is paid once.
-- **The owner, 2026-12-28: the batch now,** before test C's six runs, since they are new baselines anyway. The owner is
-  resolving the unauthorized deviations; the runs wait for them (`experiments/2026-12-28_injected_facts.md`,
-  Between the batch and the launch). Every deviation is in it, D-92 and D-94 included, resolved by a different agent
-  (owner, 2026-12-28).
+- **The webapp's replay** (`src/webapp/replay_engine.py`, untracked, on the owner's publish hold) clears combat flags
+  on every phase change but declare blockers; the new beginning of combat, first-strike damage and end of combat steps
+  aren't handled there.
 
 ## Not scheduled
 

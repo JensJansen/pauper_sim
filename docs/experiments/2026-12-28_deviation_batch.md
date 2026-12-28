@@ -27,6 +27,8 @@ Rules text is quoted from the Comprehensive Rules effective 2026-11-06 (media.wi
 | D-96 (new) | There is no beginning of combat step (507) and no end of combat step (511) | found 2026-12-28, fix now |
 | D-97 (new) | With no attackers, the declare blockers and combat damage steps still run (508.8 skips them) | found 2026-12-28, fix now |
 | D-99 (new) | Attackers are declared inside the declare attackers step's priority round, not before it (508.1, 508.2) | found 2026-12-28 while adding the beginning of combat step; fixed with D-96 |
+| D-100 (new) | A Wall of Roots that its own counter kills mid-payment is judged gone at once, though state-based actions wait until the payment is over (704.3); plotting's payment checked them | found 2026-12-28 while fixing D-82; owner: the real rule; fixed |
+| D-101 (new) | An Urza's land tapped "for B" (an Abundant Growth on another) made {C} | found 2026-12-28 by the closing self-play soak; fixed |
 
 Recorded, not fixed (owner, second round): D-94, a bestowed Aura that becomes a creature again only after the spell
 has resolved, becomes authorized; so does the new D-98, a library search that shows the searcher only the cards it
@@ -199,3 +201,66 @@ golden and action snapshot it needs; D-72's encoder change is its own. Both repo
 2. **The work:** for each entry, write out the changes file by file, review them, consider the tests needed beyond
    those above, and change the plan as needed. Then implement it, run the tests, and commit and push each change.
    Finish with the entire test suite and a report of the results.
+
+## Owner's answers, 2026-12-28, fourth round
+
+1. **D-100** (found while fixing D-82: a Wall of Roots its own -0/-1 counter kills mid-payment was judged gone at once):
+   "it should be gone the moment the mana enters your mana pool, IE allowing the legal tap that kills it as a result of
+   a statebased check; resolve this like all the other deviations." Asked whether the Wall should leave the moment its
+   mana is made, or stay until the payment is over and die at the next state-based check (704.3, 117.5, 601.2g-i), the
+   owner chose the real rule: it stays until the payment is over.
+
+## Outcome, 2026-12-28
+
+Done. Every unauthorized deviation is fixed (the REPORT's unauthorized and open tables are empty), and so is everything
+found on the way. One commit per item, each pushed:
+
+| Item | Engine (pauper-sim-engine, main) | pauper_sim (`injected-facts`) |
+|---|---|---|
+| D-93 | d945fb5 | with D-72 (6142f6f) |
+| D-78 | 5cca10c | with D-72 |
+| D-84 | 69e16c6 | with D-72 |
+| D-94, D-98 recorded as authorized | bdf10a9 | with D-72 |
+| D-89 | 6748aeb | with D-72 |
+| D-72, its siblings included | 5b00cbe (REPORT) | 6142f6f (the encoder) |
+| D-92 | c7eb41e | 5e30cf5 |
+| D-96, D-97, D-99 | 20e71df | 2b73516 |
+| D-88 | c862f6a | 2b73516 |
+| D-80, D-95 | 9ba9c18 | 24f723e (the encoder shows the division in progress) |
+| D-74 | e0c2aed | 13fe52a |
+| the mana-filter strand gap | 36bce37 | with D-82 |
+| D-82 | 650dfbc | e3049ad |
+| REPORT status | 36a0745 | with the wrap-up |
+| D-101 | 80106ca | with the wrap-up |
+| D-100 and its plotting sibling | 90d6358 | the wrap-up |
+
+Found during the batch: D-95 (a non-trampler's damage after a blocker left), D-96 and D-97 (the beginning and end of
+combat steps), D-99 (attackers declared inside the step's priority round), the strand gap (a mana filter's gate didn't
+hold a sacrifice cost's only fodder back), D-100 (a Wall of Roots its own counter kills mid-payment was judged gone at
+once; plotting's payment checked state-based actions) and D-101 (an Urza's land tapped "for B" made {C}, found by the
+closing soak). All fixed. The owner authorized D-94 and D-98.
+
+Results on the final trees (engine 90d6358):
+
+- **Engine, the whole suite with the oracle:** 2825 passed, 12 failed by design: the authorized D-41, D-63 and D-71 (8
+  tests), D-75, D-76, D-77 and D-94 (one each). `-m deviation` selects exactly these. The oracle tier alone: 1445
+  passed, the same 12 failed.
+- **pauper_sim, `-m "not deviation"`:** 1825 passed, 17 failed, all the old agents': the 16 `test_memory_arch` reference snapshots and
+  `test_head_size_of_saved_checkpoints_matches_the_table` (every checkpoint is void; their deletion is the other
+  agent's job). The one deselected test is D-98's. Two fewer tests than at D-82: `test_l5_sensitivity` runs one per
+  feature column, and D-100 dropped one.
+- **Planted bugs:** every new or touched one caught: action_space 21, 29, 66 and 77-81, state_integrity 9 (new:
+  the plot payment's state-based check).
+- **Self-play soaks** (random legal play over the real decks, the oracle's mask compared at every decision): all 11
+  decks, 2,420 games and 858,959 decisions; `spy_combo`, 5,040 games and 1,706,845 decisions (5,315 Saruli Caretaker
+  taps mid-payment). 0 errors (an all-False mask raises), 0 mask differences.
+- **The encoder golden, `pins.json` and the action-table snapshot** regenerated (owner's go-ahead). D-100 drops one
+  card-feature column (Wall of Roots was the only card in the golden's pool declaring `mana_tap_removes_self`): card
+  features 297 to 296, the deck net 371,013 to 370,917 parameters.
+
+Follow-ups, none blocking:
+
+- The webapp's replay (`src/webapp/replay_engine.py`, untracked, on the owner's publish hold) doesn't handle the new
+  beginning of combat, first-strike damage and end of combat steps (the ROADMAP's batch section).
+- `test_l9_probes` is close to its floor: on seed 0 "my hand size" reads 0.899 held-out R^2 against a 0.9 floor; the
+  other seeds pass (0.93 and up). Not a regression of the batch; a seed or floor change is the owner's call.
