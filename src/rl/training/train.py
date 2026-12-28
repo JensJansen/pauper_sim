@@ -239,7 +239,7 @@ class _GameRun:
         agents, record_as = self.agents, self.record_as
         starting_idx = rng.randint(0, 1)
         # THE RECORD SWITCH: the engine keeps the public game record only
-        # when an agent of this game reads it (a memory network's
+        # when an agent of this game reads it (a memory or facts network's
         # SeatAgent), so a baseline-only game runs with record_log None,
         # exactly as before the record existed. getattr: not every agent
         # type defines uses_record.
@@ -456,7 +456,7 @@ def collect_rollout(pairing, n_games, horizon, rng, device="cpu", record=True, g
 
     The game record: a game runs with the engine's public record on
     (record_log=[]) iff one of its agents reads it (SeatAgent.uses_record, a
-    memory network), else with record_log None, exactly as before the record
+    memory or facts network), else with record_log None, exactly as before the record
     existed. A memory network's transitions carry their DecisionResult.memory
     (tape, now) in the buffer's memory list, kept in pending_mem beside
     pending until the transition is added; every other transition carries

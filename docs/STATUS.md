@@ -17,11 +17,21 @@ Where things stand. Update it when any of these change.
 - **Where the record fails** (owner, 2026-12-27): tests A and B of
   `experiments/2026-12-27_record_interpretation.md` ran on 2026-12-27 and 28. A fresh reader of the arm's design
   learns the record's facts (B, a complete success by the owner's ruling); the trained arm's reader holds none of them
-  (A). So the record fails at interpretation, by training. Test C (use) waits for the next batch.
-- **Next:** with the owner, which parts of the tests' code to keep (nothing of it is committed yet). The deviation
-  batch, the memory arm's write-up, the behavior probes on the leagues and the auxiliary targets' design wait.
-- **Running:** nothing from the training queue. The memory arm's runs (`experiments/2026-12-24_memory_record.md`) and
-  their quality probes ended on 2026-12-27 at 08:26 (`logs/memory_2026-12-25/queue.log`).
+  (A). So the record fails at interpretation, by training.
+- **Test C, the facts handed over** (owner, 2026-12-28): `experiments/2026-12-28_injected_facts.md`. On today's
+  engine, before the deviation batch: the facts arm (`small_c_facts`, `small_c_facts_b`) is handed three of the
+  record's facts, and two new baselines (`small_c`, `small_c_b`) and two memory runs (`small_c_mem`, `small_c_mem_b`)
+  are trained beside it, all at 12 workers with 8 games in flight, then all six compared each against each (owner,
+  2026-12-28). They wait for the deviation batch, so all six play the fixed engine. Its code is not committed
+  (owner: nothing for now), so the runs' manifests will record a dirty tree.
+- **Next:** the deviation batch, which the owner is resolving now (`ROADMAP.md`). Then test C's six runs, after the
+  steps the plan lists between the batch and the launch. Later, with the owner, which parts of the tests' code to
+  keep (nothing of it is committed yet). The memory arm's write-up, the behavior probes on the leagues and the
+  auxiliary targets' design wait.
+- **Running:** nothing. Test C's queue (`logs/facts_2026-12-28/queue.sh`, `queue.log`) was stopped by the owner
+  on 2026-12-28 at 11:52. `small_c_facts` had passed its health gate (KL 0.0076, explained variance 0.743, no NaN
+  rows, no inactive feed-forward or saturated trunk units) and stands at 110 of 520 iterations (10,560 games per
+  deck), its checkpoints intact. `small_c`, `small_c_b` and `small_c_facts_b` had not started.
 - **Replay site** (owner, 2026-12-26; a lean run publishes nothing itself): round robins of 20 games each, on the same
   seeds, so every set deals the same hands and only the agents' play differs. The two baselines' since 2026-12-26; the
   memory arm's run 1 (`small_v2_mem`), with its training stats, since it ended (webapp `fc05cae`, by

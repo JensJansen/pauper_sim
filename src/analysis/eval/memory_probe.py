@@ -43,7 +43,8 @@ snapshot id), play_matchups' chunks of CHUNK_GAMES games on matchup_seed(0, d, d
 HORIZON, plain SeatAgents. collect_rollout runs with record=True and a side-effect-free terminal reward
 (flat_win_loss_reward: no mana-burn hooks), so the play is the same as compare_arms' record=False play (the test pins
 it record for record). The arm's memory network turns the game record on (collect_rollout's switch). A decide wrapper
-notes len(state.record_log) at each real decision; each game keeps its omniscient record.
+notes len(state.record_log) at each real decision; each game keeps its omniscient record. _play is this step, with the
+labels and the rebuilt tapes; record_trace.py plays the same games through it.
 
 Replay. Each seat-episode (deck d, id i) is replayed teacher-forced through all four deck-d networks at id i:
 unit_health.replay_activations, which restarts the GRU per episode and takes prev_action and prev_pointer from the
@@ -266,12 +267,12 @@ def _same_prefix(live, rebuilt):
             and (live.n_tokens == n or live.event_idx[n] >= rebuilt.n_events))
 
 
-def play_chunk(arm, base, deck, ident, chunk, n_games, networks, dirs):
-    """One chunk of S's games (module docstring), labelled and replayed through every network of `networks` (league names,
-    dirs[name] its directory). Returns the arrays play_task saves: h (gru_out) and trunk (trunk_out), each [networks,
-    kept rows, hidden] float16, and, per kept
-    row, its game (index in the chunk), seat and decision (its index among the chunk's decisions, seat 0's first, in
-    game order), plus each target's examples (row, vocab index, label)."""
+def _play(arm, base, deck, ident, chunk, n_games, networks, dirs):
+    """One chunk of S's games (module docstring), played and labelled, its seats' record tapes rebuilt and checked
+    against the acting arm network's own. Returns (nets {name: (deck net, mulligan net)}, vocab, seat_bufs [the two
+    seats' RolloutBuffers], memory {memory_kinds: [per seat, [(tape, now) per transition]]}, rows [(game, seat, t1,
+    t2, t3) per decision, seat 0's first, in game order], keep [the indices of rows with an example], games [(record
+    log, [(seat, len(record_log)) per real decision]) per game]). play_chunk replays them; so does record_trace."""
     decklists, vocab, deck_ctxs, _tables = play._pool()
     nets = {name: play._load(dirs[name], deck, ident) for name in networks}
     sink, games = [], []
@@ -311,6 +312,15 @@ def play_chunk(arm, base, deck, ident, chunk, n_games, networks, dirs):
         assert [m[1] for m in live] == [m[1] for m in rebuilt] and all(_same_prefix(*p) for p in pairs.values()), \
             "the rebuilt record tapes must match the acting arm network's own"
     keep = [i for i, (_g, _s, t1, t2, t3) in enumerate(rows) if t1 or t2 is not None or t3]
+    return nets, vocab, seat_bufs, memory, rows, keep, games
+
+
+def play_chunk(arm, base, deck, ident, chunk, n_games, networks, dirs):
+    """One chunk of S's games (_play), replayed through every network of `networks` (league names, dirs[name] its
+    directory). Returns the arrays play_task saves: h (gru_out) and trunk (trunk_out), each [networks, kept rows,
+    hidden] float16, and, per kept row, its game (index in the chunk), seat and decision (its index among the chunk's
+    decisions, seat 0's first, in game order), plus each target's examples (row, vocab index, label)."""
+    nets, vocab, seat_bufs, memory, rows, keep, _games = _play(arm, base, deck, ident, chunk, n_games, networks, dirs)
     h, trunk = [], []
     keep_idx = torch.as_tensor(keep, dtype=torch.long)
     for name in networks:
@@ -321,9 +331,15 @@ def play_chunk(arm, base, deck, ident, chunk, n_games, networks, dirs):
         acts = unit_health.replay_activations(net, seat_bufs)
         h.append(acts["gru_out"][keep_idx].to(torch.float16).numpy())
         trunk.append(acts["trunk_out"][keep_idx].to(torch.float16).numpy())
+    return {"h": np.stack(h), "trunk": np.stack(trunk), **label_arrays(rows, keep, vocab)}
+
+
+def label_arrays(rows, keep, vocab):
+    """Per kept row (_play's rows at keep): its game, seat and decision, and each target's examples (row, vocab index,
+    label), as play_chunk saves them."""
     idx = vocab.name_to_index
-    out = {"h": np.stack(h), "trunk": np.stack(trunk), "game": np.array([rows[i][0] for i in keep], np.int16),
-           "seat": np.array([rows[i][1] for i in keep], np.int8), "decision": np.array(keep, np.int32)}
+    out = {"game": np.array([rows[i][0] for i in keep], np.int16), "seat": np.array([rows[i][1] for i in keep], np.int8),
+           "decision": np.array(keep, np.int32)}
     for target in TARGETS:
         ex = []
         for r, i in enumerate(keep):

@@ -11,8 +11,10 @@ its result becomes a line in `LEDGER.md`. Citations such as R12 G5 are the docum
 2. **Where the record fails: interpretation or use** (owner, 2026-12-27). Tests A and B ran on 2026-12-27 and 28: a
    fresh reader of the arm's design learns the record's facts (B, a complete success by the owner's ruling), and the
    trained arm's reader holds none of them (A). So the record fails at interpretation, by training, not by design.
-   Still to run: test C, whether an agent handed the facts already interpreted uses them and gains SS. It trains in the
-   next batch and is designed then. Record: `experiments/2026-12-27_record_interpretation.md`.
+   Still to run: test C, whether an agent handed the facts already interpreted uses them and gains SS. Designed and
+   built 2026-12-28 (`experiments/2026-12-28_injected_facts.md`): six runs, two baselines, two facts runs and two
+   memory runs, all compared each against each. They train after the deviation batch (owner, 2026-12-28). Record of
+   A and B: `experiments/2026-12-27_record_interpretation.md`.
 3. **Teach the agent to read its record: auxiliary targets** (owner, 2026-12-24: the opponent's hand, the experiment
    after the memory record; owner, 2026-12-27: widened to a training mechanism for reading the record). The true
    hand, and every other label below, is a training label only, never an input.
@@ -90,6 +92,10 @@ comment and a proposed fix are in its row of `engine/tests/oracle/REPORT.md`.
   included, until those runs resolve.
 - **The mulligan learner** (changed 2026-12-27, `STATUS.md`) also needs new baselines. Proposed: retrain them once,
   with this batch, so its cost is paid once.
+- **The owner, 2026-12-28: the batch now,** before test C's six runs, since they are new baselines anyway. The owner is
+  resolving the unauthorized deviations; the runs wait for them (`experiments/2026-12-28_injected_facts.md`,
+  Between the batch and the launch). Every deviation is in it, D-92 and D-94 included, resolved by a different agent
+  (owner, 2026-12-28).
 
 ## Not scheduled
 

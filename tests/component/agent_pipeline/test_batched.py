@@ -5,8 +5,9 @@ time (torch.manual_seed(the torch seed), then random.Random(the game seed): what
 and through collect_rollout_batched at K = 1, 4 and 16 games in flight. At K = 1 every forward is a batch of one, so
 the buffers are bitwise equal. At 4 and 16 the actions, rewards, done flags, tokens, scalars, masks, record tapes and
 mulligan transitions are equal, and log-probabilities and values within 1e-5 (the plan's rounding allowance). Cases:
-sampled and greedy play, baseline and memory networks, deploy_reward_v6 (its mana-burn charges), and league
-collection against live and frozen-snapshot opponents with stratified hands, outcomes included. The league case is
+sampled and greedy play, baseline, memory and facts networks (the facts projection drawn at random, so the facts
+move play), deploy_reward_v6 (its mana-burn charges), and league collection against live and frozen-snapshot opponents
+with stratified hands, outcomes included. The league case is
 also the two hazards: games in flight against one cached snapshot agent, and each game credited to its own opponent.
 
 G4, the batched path computes the same decision function: shadow mode recomputes every batched row through the
@@ -40,11 +41,15 @@ def _pool():
     return build_pool()  # cwd=src/ (conftest), once per session
 
 
-def _nets(memory, seed=0):
+def _nets(kind, seed=0):
     _decklists, vocab, _ctxs, tables = _pool()
     torch.manual_seed(seed)
-    enc = {**SMALL, "memory": True, "memory_events": 64} if memory else SMALL
+    enc = {"baseline": SMALL, "memory": {**SMALL, "memory": True, "memory_events": 64},
+           "facts": {**SMALL, "facts": True}}[kind]
     nets = {d: build_deck_net(vocab.size, len(tables[d]), (16, 16), enc).eval() for d in DECKS}
+    for net in nets.values():
+        if kind == "facts":  # zero at init: draw it so the facts reach the logits
+            torch.nn.init.normal_(net.facts_proj.weight)
     return nets, {d: MulliganNet(nets[d].encoder).eval() for d in DECKS}
 
 
@@ -128,9 +133,9 @@ def _compare(ref, got, exact):
 
 
 @pytest.mark.parametrize("greedy", [False, True], ids=["sampled", "greedy"])
-@pytest.mark.parametrize("memory", [False, True], ids=["baseline", "memory"])
-def test_a_game_played_in_a_batch_is_the_game_played_alone(memory, greedy):
-    nets, mulls = _nets(memory)
+@pytest.mark.parametrize("kind", ["baseline", "memory", "facts"])
+def test_a_game_played_in_a_batch_is_the_game_played_alone(kind, greedy):
+    nets, mulls = _nets(kind)
     pairing = _pairing(nets, mulls)
     ref = _sequential(pairing, 7, greedy)
     assert sum(len(b) for b in ref[0].values()) > 100 and ref[1], "the case must record real games"
@@ -144,8 +149,8 @@ def test_league_collection_in_a_batch_is_league_collection_alone(tmp_path):
     (in_flight=1 is collect_rollout itself, one rng for the whole round). Played past decking (LEAGUE_HORIZON), so no
     game times out: a timeout records no outcome."""
     decklists, _vocab, ctxs, _tables = _pool()
-    live, live_mulls = _nets(False, seed=1)
-    old, old_mulls = _nets(False, seed=2)
+    live, live_mulls = _nets("baseline", seed=1)
+    old, old_mulls = _nets("baseline", seed=2)
     root = str(tmp_path)
     registrar = LeaguePool(root, list(DECKS))
     for d in DECKS:
@@ -174,9 +179,9 @@ def test_league_collection_in_a_batch_is_league_collection_alone(tmp_path):
         _compare(ref, (bufs, mulls), exact=False)
 
 
-@pytest.mark.parametrize("memory", [False, True], ids=["baseline", "memory"])
-def test_shadow_mode_finds_every_batched_row_within_the_allowance(memory):
-    nets, mulls = _nets(memory)
+@pytest.mark.parametrize("kind", ["baseline", "memory", "facts"])
+def test_shadow_mode_finds_every_batched_row_within_the_allowance(kind):
+    nets, mulls = _nets(kind)
     shadow = B.Shadow()
     _batched(_pairing(nets, mulls), 5, 8, greedy=False, shadow=shadow)
     s = shadow.summary()
@@ -185,7 +190,7 @@ def test_shadow_mode_finds_every_batched_row_within_the_allowance(memory):
 
 def test_each_game_gets_its_own_agents_and_a_mirror_keeps_one():
     _decklists, _vocab, ctxs, _tables = _pool()
-    nets, _mulls = _nets(False)
+    nets, _mulls = _nets("baseline")
     a, b = (SeatAgent(nets[d], AlwaysKeep(), ctxs[d]) for d in DECKS)
     a.hidden[0] = "stale"
     mirror = B._own_agents([a, a])
@@ -204,7 +209,7 @@ def test_each_game_gets_its_own_agents_and_a_mirror_keeps_one():
 
 def test_a_logged_run_and_no_games_in_flight_are_refused(tmp_path):
     decklists, _vocab, ctxs, _tables = _pool()
-    nets, mulls = _nets(False)
+    nets, mulls = _nets("baseline")
     with pytest.raises(ValueError):
         collect_rollout_league(DECKS[0], nets, mulls, ctxs, decklists, LeaguePool(str(tmp_path), list(DECKS)),
                                deploy_reward_v6, HORIZON, 2, random.Random(0), game_logs=[], in_flight=4)
@@ -213,7 +218,7 @@ def test_a_logged_run_and_no_games_in_flight_are_refused(tmp_path):
 
 
 def test_the_callers_torch_stream_is_put_back():
-    nets, mulls = _nets(False)
+    nets, mulls = _nets("baseline")
     torch.manual_seed(3)
     before = torch.get_rng_state()
     B.collect_rollout_batched(_pairing(nets, mulls), 2, HORIZON, random.Random(0), 2)

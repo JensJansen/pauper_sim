@@ -87,6 +87,15 @@ class DeckNetwork(nn.Module):
         self.pointer_query = nn.Linear(prev, d_model)
         self.d_model = d_model
 
+        # THE FACTS (a facts encoder, test C: rl.model.facts): the facts block that follows the scalar features reaches
+        # the first trunk layer through its own projection, added to that layer's pre-activation. Built last, so every
+        # module above is initialized as a baseline's, and zero, so a fresh facts network computes the baseline's
+        # function until its first update. The first trunk layer keeps the baseline's fan-in (and init scale).
+        self.facts_dim = encoder.facts_dim
+        if self.facts_dim:
+            self.facts_proj = nn.Linear(self.facts_dim, trunk_hidden[0], bias=False)
+            nn.init.zeros_(self.facts_proj.weight)
+
     def initial_hidden(self, batch_size=1, device="cpu"):
         """Zero starting recurrent state for a new game. Rollout collection
         and ppo_update's episode replay both start here, so replay is exact
@@ -123,10 +132,11 @@ class DeckNetwork(nn.Module):
         mine_summary must come from a forward given memory= (summary_dim +
         memory_dim wide; asserted), theirs_summary is summary_dim wide either
         way and alone conditions FiLM. scalar_features:
-        [B, SCALAR_FEATURE_DIM], the non-tokenized globals (life totals, turn
+        [B, SCALAR_FEATURE_DIM + facts_dim], the non-tokenized globals (life totals, turn
         number, phase one-hot, mana pools, library sizes, opponent hand size,
         stack-targets-me/opponent, initiative and dungeon rooms, exact zone/type counts -- see rl.decision.agent._scalar_features
-        for the exact composition). pointer_token_mask: [B, T] bool, True
+        for the exact composition), then a facts network's facts block (rl.model.facts; facts_dim is 0 for every
+        other network). pointer_token_mask: [B, T] bool, True
         where a token is a currently-legal pointer target for whatever
         resolution is pending (computed by the caller from the real game
         engine, e.g. game.creature_attack_eligible -- never guessed here).
@@ -149,14 +159,19 @@ class DeckNetwork(nn.Module):
         non_targeting_n_actions entries are the fixed-table actions (masked
         externally by the caller); the rest are one pointer score per token
         position, masked here via pointer_token_mask."""
-        assert scalar_features.shape[-1] == SCALAR_FEATURE_DIM, \
-            f"scalar_features is {scalar_features.shape[-1]} wide, expected SCALAR_FEATURE_DIM={SCALAR_FEATURE_DIM}"
+        width = SCALAR_FEATURE_DIM + self.facts_dim
+        assert scalar_features.shape[-1] == width, \
+            f"scalar_features is {scalar_features.shape[-1]} wide, expected {width} (SCALAR_FEATURE_DIM + facts_dim)"
         assert mine_summary.shape[-1] == self.encoder.summary_dim + self.encoder.memory_dim, \
             "a memory encoder's main-policy forward needs memory="
-        h = torch.cat([mine_summary, scalar_features], dim=-1)
+        facts = scalar_features[:, SCALAR_FEATURE_DIM:]
+        h = torch.cat([mine_summary, scalar_features[:, :SCALAR_FEATURE_DIM]], dim=-1)
         film_params = self.film(theirs_summary)
-        for layer, (gamma, beta) in zip(self.trunk_layers, film_params):
-            h = self.activation(gamma * layer(h) + beta)
+        for i, (layer, (gamma, beta)) in enumerate(zip(self.trunk_layers, film_params)):
+            z = layer(h)
+            if i == 0 and self.facts_dim:
+                z = z + self.facts_proj(facts)
+            h = self.activation(gamma * z + beta)
 
         # None means "no previous action" for every row (first decision of a
         # game, or a caller that doesn't track it).

@@ -1,5 +1,5 @@
 """The encoder is configurable (rl.model.arch.SetTransformer kwargs) and every loader reads its shape off the checkpoint,
-the memory arm's memory settings included (they ride in the state_dict as buffers)."""
+the memory arm's memory settings and test C's facts flag included (they ride in the state_dict as buffers)."""
 import torch
 
 from config_loader import load_config
@@ -59,3 +59,33 @@ def test_a_memory_checkpoint_round_trips_through_the_loaders(tmp_path):
     ckpt_io.load_deck_checkpoint(live, rebuilt)  # strict
     assert all(torch.equal(a, b) for a, b in zip(net.state_dict().values(), rebuilt.state_dict().values()))
     assert rebuilt.trunk_layers[0].in_features == net.trunk_layers[0].in_features
+
+
+def test_the_facts_configs_are_their_baselines_plus_the_facts_key():
+    """Test C (docs/experiments/2026-12-28_injected_facts.md): each facts run is its baseline plus encoder facts, and the
+    baselines are small_v2's recipe plus P7's wall-clock settings, 12 workers with 8 games in flight."""
+    for name, base, league in (("small_c_facts.json", "small_c.json", "small_c_facts"),
+                               ("small_c_facts_b.json", "small_c_b.json", "small_c_facts_b")):
+        cfg, base_cfg = (load_config(REPO / "training_configs" / n) for n in (name, base))
+        assert (cfg.pop("league_name"), cfg.pop("encoder"), "encoder" in base_cfg) == (league, {"facts": True}, False)
+        del base_cfg["league_name"]
+        assert {k: v for k, v in cfg.items() if k != "_note"} == {k: v for k, v in base_cfg.items() if k != "_note"}
+    for name in ("small_c.json", "small_c_b.json"):
+        cfg, v2 = load_config(REPO / "training_configs" / name), load_config(REPO / "training_configs" / "small_v2.json")
+        assert (cfg.pop("n_workers"), cfg.pop("collect_in_flight"), v2.pop("n_workers")) == (12, 8, 6)
+        assert "collect_in_flight" not in v2 and cfg.pop("league_name") != v2.pop("league_name")
+        assert {k: v for k, v in cfg.items() if k != "_note"} == {k: v for k, v in v2.items() if k != "_note"}
+
+
+def test_a_facts_checkpoint_round_trips_through_the_loaders(tmp_path):
+    net = build_deck_net(20, 5, encoder=load_config(REPO / "training_configs" / "small_c_facts.json")["encoder"])
+    live, snapshot = str(tmp_path / "live.pt"), str(tmp_path / "snapshot_0.pt")
+    ckpt_io.save_deck_checkpoint(live, net)
+    ckpt_io.save_snapshot(snapshot, net)
+    kw = ckpt_io.encoder_from_deck_checkpoint(live)
+    assert kw == {"d_model": 64, "n_layers": 2, "dim_feedforward": 128, "n_heads": 4, "facts": True}
+    assert encoder_kwargs_from_state_dict(ckpt_io.load_snapshot(snapshot)["state_dict"]) == kw  # a weights_only load
+    rebuilt = build_deck_net(20, 5, ckpt_io.trunk_hidden_from_deck_checkpoint(live), kw)
+    ckpt_io.load_deck_checkpoint(live, rebuilt)  # strict
+    assert rebuilt.facts_dim == net.facts_dim == 3 * 20
+    assert all(torch.equal(a, b) for a, b in zip(net.state_dict().values(), rebuilt.state_dict().values()))

@@ -1,0 +1,7 @@
+{
+  "_note": "Test C's first baseline (docs/experiments/2026-12-28_injected_facts.md; owner, 2026-12-28): small_v2.json's recipe exactly, on the engine after the deviation batch (owner, 2026-12-28: the batch first), so it plays the same game as the facts and memory arms (small_c_facts.json, small_c_mem.json). Two keys change only the wall clock, P7's settings for the batch: n_workers 12 and collect_in_flight 8 (docs/experiments/2026-12-27_p7_throughput.md). Unseeded, like every baseline. Launch: python analysis/eval/run_lr_decay.py --config ../training_configs/small_c.json --lean 520 --lr-start 2e-4 --lr-end 2e-5 --decay-games 49920.",
+  "extends": "small_v2.json",
+  "league_name": "small_c",
+  "n_workers": 12,
+  "collect_in_flight": 8
+}

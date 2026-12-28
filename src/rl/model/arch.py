@@ -14,6 +14,11 @@ public record: rl.model.record_tokens turns each record event into token
 rows, embed_record and record_memory turn those into per-head keys and
 values, and forward(memory=...) runs one cross-attention block over them.
 With memory=False (every baseline) none of it is built and nothing changes.
+
+The facts arm (SetTransformer(facts=True), test C) builds nothing here: the
+flag tells rl.decision.agent.SeatAgent to append the seat's facts
+(rl.model.facts) to its scalar features and rl.model.deck.DeckNetwork to read
+them.
 """
 
 import contextlib
@@ -25,6 +30,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 from torch.nn.attention import SDPBackend, sdpa_kernel
 
+from rl.model.facts import FACT_KINDS
 from rl.model.features import TOKEN_FEATURE_DIM
 from rl.model.record_tokens import CAT_SIZES, DEFAULT_MEMORY_KINDS, DENSE_FIELDS, KINDS, SCHEMA_HASH
 
@@ -74,7 +80,9 @@ def encoder_kwargs_from_state_dict(state_dict):
     A memory encoder's state_dict also holds its memory buffers (SetTransformer's docstring): then the kwargs also carry
     memory=True, memory_events and memory_kinds (in record_tokens.KINDS order). Its memory_schema must equal this code's
     record_tokens.SCHEMA_HASH, or this raises ValueError: a renamed or reordered record vocabulary would otherwise load
-    silently with a different meaning."""
+    silently with a different meaning.
+
+    A facts encoder's state_dict also holds facts_on (SetTransformer's docstring): then the kwargs carry facts=True."""
     d_model = state_dict["encoder.embedding.weight"].shape[1]
     n_layers = 0
     while f"encoder.encoder.layers.{n_layers}.linear1.weight" in state_dict:
@@ -82,6 +90,8 @@ def encoder_kwargs_from_state_dict(state_dict):
     assert n_layers, "state_dict has no encoder.encoder.layers.* -- not a DeckNetwork state_dict?"
     kwargs = {"d_model": d_model, "n_layers": n_layers, "n_heads": d_model // HEAD_DIM,
               "dim_feedforward": state_dict["encoder.encoder.layers.0.linear1.weight"].shape[0]}
+    if "encoder.facts_on" in state_dict:
+        kwargs["facts"] = True
     if "encoder.memory_schema" not in state_dict:
         return kwargs
     schema = int(state_dict["encoder.memory_schema"])
@@ -165,10 +175,17 @@ class SetTransformer(nn.Module):
 
     With memory=False (every baseline) none of the above is built: the
     module tree, the parameter names, the constructor's RNG draws and the
-    forward are exactly those of the encoder before the memory arm."""
+    forward are exactly those of the encoder before the memory arm.
+
+    THE FACTS (facts=True, test C: rl.model.facts). No module: the flag tells
+    rl.decision.agent.SeatAgent to append the seat's facts to its scalar
+    features and rl.model.deck.DeckNetwork to read them (facts_dim =
+    FACT_KINDS * vocab_size columns after the scalars). Saved as a buffer
+    (facts_on), so encoder_kwargs_from_state_dict reads it back. With
+    facts=False nothing is registered."""
 
     def __init__(self, vocab_size, d_model=64, n_heads=4, n_layers=2, dim_feedforward=128, dropout=0.0,
-                 memory=False, memory_events=512, memory_kinds=DEFAULT_MEMORY_KINDS):
+                 memory=False, memory_events=512, memory_kinds=DEFAULT_MEMORY_KINDS, facts=False):
         super().__init__()
         self.embedding = nn.Embedding(vocab_size, d_model, padding_idx=0)
         self.input_proj = nn.Linear(d_model + TOKEN_FEATURE_DIM, d_model)
@@ -194,6 +211,10 @@ class SetTransformer(nn.Module):
         self.memory_dim = 2 * d_model if memory else 0  # mine_summary's extra [record query | window sum]
         self.memory_events = int(memory_events)
         self.memory_kinds = tuple(k for k in KINDS if k in kinds)
+        self.facts = bool(facts)
+        self.facts_dim = FACT_KINDS * vocab_size if facts else 0  # the facts block after the scalar features
+        if facts:  # a buffer, not a module: no parameter and no RNG draw, so the modules above are a baseline's
+            self.register_buffer("facts_on", torch.tensor(True))
         if not memory:
             return
         # Registered only here, after every module above, so a memory=False encoder is the baseline's exactly.

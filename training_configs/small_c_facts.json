@@ -1,0 +1,8 @@
+{
+  "_note": "Test C's facts arm, first run (docs/experiments/2026-12-28_injected_facts.md): small_c.json exactly, plus one encoder key: facts true, so each seat is handed three facts of the game from its own view of the record (rl.model.facts), appended to its scalar features and read through a zero-initialized projection into the first trunk layer (rl.model.deck). A facts checkpoint carries the setting as a buffer (encoder.facts_on), and loaders read it back. A new architecture, so it passes the 5k-game health gate first (docs/METHODOLOGY.md): launch it in two parts, python analysis/eval/run_lr_decay.py --config ../training_configs/small_c_facts.json --lr-start 2e-4 --lr-end 2e-5 --decay-games 49920 with --lean 56 first, then --lean 464 if the gate passes (56: a multiple of MULLIGAN_UPDATE_EVERY = 8, as for the memory arm's first part).",
+  "extends": "small_c.json",
+  "league_name": "small_c_facts",
+  "encoder": {
+    "facts": true
+  }
+}

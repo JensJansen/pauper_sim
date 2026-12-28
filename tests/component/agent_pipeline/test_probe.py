@@ -96,9 +96,10 @@ def test_a_probe_recorded_against_another_action_table_is_refused(world, tmp_pat
         P.load_probe(path, vocab, changed)
 
 
-def test_a_memory_network_is_refused_since_a_probe_set_holds_no_game_record():
-    net = build_deck_net(10, 4, trunk_hidden=(8, 8), encoder={**ENC, "memory": True})
-    with pytest.raises(ValueError, match="memory networks need each decision's game record"):
+@pytest.mark.parametrize("key", ["memory", "facts"])
+def test_a_memory_or_facts_network_is_refused_since_a_probe_set_holds_no_game_record(key):
+    net = build_deck_net(10, 4, trunk_hidden=(8, 8), encoder={**ENC, key: True})
+    with pytest.raises(ValueError, match="memory and facts networks need each decision's game record"):
         P.probe_distributions(net, {"episodes": []})
 
 

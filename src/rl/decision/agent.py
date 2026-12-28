@@ -22,7 +22,13 @@ record at every real decision: its SeatAgent keeps one _RecordCache per seat
 and game, which tokenizes the seat's own view of the record events since its
 last decision and embeds only those. A memory network's DecisionResult
 carries the seat's record tape for the rollout buffer, so ppo_update can
-replay what each decision read."""
+replay what each decision read.
+
+A facts network (test C: SetTransformer(facts=True)) is handed three facts of
+the game instead: its SeatAgent keeps one rl.model.facts.FactsTracker per seat
+and game, which reads the seat's own view of the record events since its last
+decision, and appends the facts vector to the decision's scalar features. They
+ride in the buffer and every replay with the scalars."""
 
 import math
 from collections import namedtuple
@@ -36,6 +42,7 @@ import game
 from rl.decision.action_bridge import any_pointer_legal, execute_pointer_choice, pointer_kind, pointer_legal_mask
 from rl.model.arch import RECORD_SUM_SCALE, RecordMemory, pad_token_batch
 from rl.model.deck import COUNT_CAP
+from rl.model.facts import FactsTracker
 from rl.model.features import MANA_PIP_CAP, TOKEN_FEATURE_DIM, _stack_target_map, build_token_set
 from rl.model import mulligan as mulligan_mod
 from rl.model.record_tokens import RecordTape, pad_tapes, window
@@ -561,8 +568,9 @@ class SeatAgent:
     (a MulliganNet, or a simple non-network decider like AlwaysKeep/
     RandomMulligan) + deck_ctx (vocab, fixed_table) + this seat's live
     recurrent state for the game currently being played -- and, when the
-    main policy is a memory network (uses_record), each seat's _RecordCache
-    of the game's public record."""
+    main policy is a memory network, each seat's _RecordCache of the game's
+    public record, or for a facts network each seat's FactsTracker (both read
+    the record: uses_record)."""
 
     def __init__(self, main, mulligan, deck_ctx):
         self.main = main            # DeckNetwork (None only in decide()'s pregame-only unit tests)
@@ -573,13 +581,15 @@ class SeatAgent:
         self.prev_action = {}       # seat -> its own last RECORDED action index this game
         self.prev_pointer = {}      # seat -> (card index, feature row) of the token that action pointed at, or None
         self.record = {}            # seat -> that seat's _RecordCache this game (a memory network only)
+        self.facts = {}             # seat -> that seat's FactsTracker this game (a facts network only)
 
     @property
     def uses_record(self):
-        """True when the main policy is a memory network, which reads the
-        game record: collect_rollout then plays the game with
-        record_log=[] (else None, as for every baseline)."""
-        return self.main is not None and self.main.encoder.memory
+        """True when the main policy reads the game record: a memory network
+        (its record reader) or a facts network (its facts tracker).
+        collect_rollout then plays the game with record_log=[] (else None,
+        as for every baseline)."""
+        return self.main is not None and (self.main.encoder.memory or self.main.encoder.facts)
 
     def _memory_callable(self, state, seat):
         """A zero-argument callable (a memory network only) that reads
@@ -594,18 +604,31 @@ class SeatAgent:
             return cache.read(state.record_log)
         return memory
 
+    def _with_facts(self, dec, state, seat):
+        """dec, with `seat`'s facts appended to its scalar features for a
+        facts network (through that seat's tracker for this game, created at
+        its first call); dec itself for every other network. A record_log of
+        None raises, as for a memory network."""
+        if not self.main.encoder.facts:
+            return dec
+        tracker = self.facts.get(seat)
+        if tracker is None:
+            tracker = self.facts[seat] = FactsTracker(seat)
+        return dec._replace(scalar=dec.scalar + tracker.read(state.record_log, self.vocab))
+
     def reset(self):
-        """Clears the recurrent state and the record caches. Must be called
+        """Clears the recurrent state, the record caches and the facts trackers. Must be called
         at the start of every game -- collect_rollout's game loop does this.
         Not optional: a SeatAgent is reused across games (LeaguePool caches
         loaded snapshots by path), so without this the GRU would carry one
         game's state into the next, and ppo_update -- which replays every
         episode from a zero state -- would recompute hidden states that never
-        occurred; a record cache would read the new game's record from the
-        old game's cursor."""
+        occurred; a record cache or a facts tracker would read the new game's
+        record from the old game's cursor."""
         self.hidden = {}
         self.prev_action = {}
         self.prev_pointer = {}
+        self.facts = {}
         self.record = {}
 
     def decide(self, state, seat, horizon, device, greedy=False):
@@ -640,11 +663,13 @@ class SeatAgent:
         # same object on both seats, and a single shared state would leak
         # seat 0's hidden information into seat 1's conditioning and break
         # ppo_update's per-seat episode replay. The record caches likewise:
-        # each seat's holds only that seat's view of the record.
+        # each seat's holds only that seat's view of the record, and so do
+        # the facts trackers.
         record = None
-        if self.uses_record:
+        if self.main.encoder.memory:
             with torch.inference_mode():
                 record = self._memory_callable(state, seat)()
+        dec = self._with_facts(dec, state, seat)
         return PendingDecision(state, seat, dec, self.hidden.get(seat), self.prev_action.get(seat),
                                self.prev_pointer.get(seat), record)
 

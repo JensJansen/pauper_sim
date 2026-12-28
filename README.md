@@ -93,9 +93,11 @@ src/
                                (an off-battlefield row is built once per process and copied: P7's memo).
       record_tokens.py         The public game record as token rows for the memory arm: tokenize (one
                                seat's view), RecordTape, window, pad_tapes, SCHEMA_HASH.
+      facts.py                 Test C's facts (FactsTracker): three facts the record holds, from one seat's
+                               view, as indicator blocks appended to the scalar features.
       arch.py                  SetTransformer (embeddings + self-attention + two PMA
                                pooling heads) and FiLM — the perception encoder; with
-                               memory=True, also the game record's memory block.
+                               memory=True, also the game record's memory block; facts=True adds only a flag.
       deck.py                  DeckNetwork: one deck's encoder + trunk + critic +
                                pointer-net action head, trained end to end.
       mulligan.py              Per-deck pregame mulligan model + its value-learning trainer.
@@ -103,7 +105,8 @@ src/
       action_bridge.py         Re-export of engine drl_env.action_bridge (kept so rl imports are unchanged).
       agent.py                 SeatAgent: per-seat dispatch (pregame -> mulligan
                                model, everything else -> DeckNetwork); a memory
-                               network's per-seat record cache.
+                               network's per-seat record cache; a facts network's
+                               per-seat facts trackers.
     training/                 The rollout loop and PPO update math.
       train.py                 collect_rollout + league opponent-pairing orchestration.
       ppo.py                   GAE + ppo_update.
@@ -155,7 +158,7 @@ src/
                            play.py (play_matchups), stats.py (Wilson + difference
                            intervals), history.py (a league's archived snapshots
                            addressed by games trained), probe.py (policy-movement
-                           probe; refuses memory networks, whose decisions need the
+                           probe; refuses memory and facts networks, whose decisions need the
                            game record a probe set doesn't store), roundrobin.py (run_round_robin: a league's live
                            agents round-robin, used by run_league --eval and the
                            validation round robins), verdicts.py (the shared "is it
@@ -209,14 +212,24 @@ src/
                                cast window, unspent mana per game, Cleansing Wildfire's targets (own or
                                opponent's, indestructible or not); --suite full adds the override/ablation modes
                                (lethal, chump, aggro, sampled, nomem, nohidden, noprev) paired with mode none
-                               on the same seeds. A memory network reads its game record in every mode
-                               (nomem removes only the GRU's memory).
+                               on the same seeds. A memory network reads its game record in every mode, a
+                               facts network its facts (nomem removes only the GRU's memory).
       memory_probe.py          The memory arm's registered memory probes (docs/PLAN.md section 4): plays S's
                                arm-by-baseline games, replays every decision through all four networks of the
                                seat's deck, and reads three targets only the record holds (revealed hand
                                cards, Brainstorm's top card, the opponent's last-turn casts) from the GRU
                                output with logistic regressions; --stage play|fit|all, a JSON verdict;
                                --layer trunk_out reads the GRU's input instead (the no-recurrence floor).
+      record_trace.py          Where the record fails, interpretation or use (tests A and B,
+                               docs/experiments/2026-12-27_record_interpretation.md): replays the memory
+                               probe's games, probes the record's direct route and both pools, swaps
+                               Brainstorm's two put-back cards in the record and follows the edit to the
+                               decision, and trains fresh readers on the facts; --stage play|a2|a1|b|report|all.
+      facts_sensitivity.py     Does test C's facts arm use its facts (docs/experiments/2026-12-28_injected_facts.md,
+                               readout 1): plays its dmir_terror against the baselines', and at each decision
+                               swaps the known top card for the second and zeroes each fact block in turn,
+                               recording the greedy flip, the KL and the value's change, with game-bootstrap
+                               intervals.
   webapp/                  GIT SUBMODULE (github.com/JensJansen/pauper-sim-replay)
                            — `git submodule update --init` after a plain clone.
                            frontend/ (the React app, built with npm) + app.py
@@ -238,7 +251,9 @@ training_configs/          Run-mechanics + league-identity JSON configs: `baseli
                            `small_v2.json` (the default recipe) and `small_v2_b.json` (its second run),
                            `small_v2_mem.json` and `small_v2_mem_b.json` (the memory arm's two runs: the
                            same, with `encoder.memory` on), `small_probe_seed.json` (the throwaway run that
-                           seeds the probe suite).
+                           seeds the probe suite), and test C's four runs: `small_c.json` and `small_c_b.json`
+                           (small_v2 at 12 workers with 8 games in flight) and `small_c_facts.json` and
+                           `small_c_facts_b.json` (the same, with `encoder.facts` on).
 checkpoints/               Trained weights (gitignored; see below) + vocab.json (tracked).
 reference_agents/          Frozen agents, tracked: `<run>_<date>/<deck>/snapshot_<id>.pt` (each the deck
                            net with its mulligan net) and a MANIFEST.json of ages and sha256 hashes.
@@ -268,7 +283,9 @@ What stays specific to this repo:
   graveyard/stack/exile, impulse-exiled cards included) plus the agent's own
   hand are ever tokenized as state. A memory network also reads its seat's
   view of the game record (`game.record.seat_view`): what that seat saw,
-  the cards it looked at and the opponent's revealed cards included.
+  the cards it looked at and the opponent's revealed cards included. A facts
+  network's facts come from the same view (`tests/component/agent_pipeline/
+  test_facts_agent.py` renames every card a seat can't see and checks they don't change).
   Opponent hand/library *size* is public knowledge in real Magic, so it's
   surfaced separately as a scalar; contents stay hidden. No input tells an
   agent the order of either library, its own included: shuffling both
@@ -356,6 +373,15 @@ per-seat cache that tokenizes and embeds only the events new since its last deci
 is the newest `memory_events` (512) events of the kinds in `memory_kinds` (every kind but passes
 and phase changes, which the engine records anyway).
 
+For a **facts network** only (`encoder.facts`, test C of
+docs/experiments/2026-12-28_injected_facts.md), **three facts** the record holds, read from the same
+seat view by `rl/model/facts.py`'s `FactsTracker`: the top card of the seat's library where the seat
+knows it (a card it saw put there, such as Brainstorm's put-back, until it leaves or a shuffle or a
+search clears what is known), the names the opponent cast in its most recent turn (copies excluded),
+and the names known to be in the opponent's hand (seen entering it, less those seen leaving it, a
+cast from hand included). Each is a block of `vocab.size` 0/1 indicators, so 3 x 156 = 468
+columns at today's vocabulary, which `SeatAgent` appends to the scalar features.
+
 Every deck has its own network, encoder included — nothing is shared
 between decks but the card index mapping:
 
@@ -383,6 +409,12 @@ between decks but the card index mapping:
   memory off, the module tree, the parameter names and every output are exactly the baseline's,
   checked against every frozen reference snapshot (`tests/unit/rl/model/test_memory_arch.py`), and
   the mulligan model is unchanged.
+  **Facts.** With `facts: true` in the `encoder` key, the encoder builds no module: a `facts_on`
+  buffer marks the network, and `encoder_kwargs_from_state_dict` reads it back. `DeckNetwork` adds a
+  bias-free projection of the facts block, zero at init, to the first trunk layer's pre-activation
+  (before FiLM and the activation). Its other parameters are a baseline's under the same seed, so a
+  fresh facts network computes the baseline's function on any facts
+  (`tests/unit/rl/model/test_facts_arch.py`). With facts off nothing is added.
   **Counting.** Attention is a weighted mean, so identical cards add nothing to it: n
   copies would encode like one (6 Mountains = 1 Mountain). That is closed three ways,
   so the policy has the information however it prefers to read it: (1) every token
@@ -413,7 +445,8 @@ between decks but the card index mapping:
   length) silently scrambles every saved checkpoint.
   `tests/component/action_space/test_action_table_order.py` pins it; regenerate its snapshot
   only for a deliberate change that retrains the affected decks. The trunk reads the "mine"
-  summary (`summary_dim`, plus `memory_dim` for a memory network) and the scalars; FiLM still
+  summary (`summary_dim`, plus `memory_dim` for a memory network) and the scalars (for a facts
+  network, all but the facts block, which enters through its own projection); FiLM still
   reads the "theirs" summary.
 - **Pregame mulligan model (`rl/model/mulligan.py`)** — separate small head
   for every pregame keep/mulligan/bottom decision, reading its own deck's
@@ -440,7 +473,7 @@ through one forward, each game with its own random streams and its own
 agents. Its logits match one game at a time within 1e-5, the P7 rounding
 allowance (`batched.Shadow`; `analysis/eval/batched_check.py` checks a
 league's real collection). Every other path plays one game at a time. A game keeps the engine's record
-(`record_log=[]`) only if one of its agents has memory (`SeatAgent.uses_record`);
+(`record_log=[]`) only if one of its agents reads it, a memory or facts network (`SeatAgent.uses_record`);
 otherwise it runs exactly as before (`record_log=None`). Each memory transition
 carries `(tape, now)` in `RolloutBuffer.memory`: one shared `RecordTape` per
 seat-episode, sent once per episode across the worker boundary, from which
@@ -728,8 +761,8 @@ under "Evaluating agents"). Each cadence point:
   engine change to a deck's table means recording it again) through the current policy and its anchors: JS divergence and
   top-1 agreement, entropy, and two scale references (snapshots one interval
   apart; a random net). Skipped without `probe_states_dir`, and for a deck with no probe file. Metrics:
-  `policy_movement`, `policy_scale`. A memory network can't be probed this way (a probe state carries no
-  game record): the probe raises, and the check logs the error and training goes on.
+  `policy_movement`, `policy_scale`. A memory or facts network can't be probed this way (a probe state
+  carries no game record): the probe raises, and the check logs the error and training goes on.
 - `progress_indicator` prints a banner and records `kind=progress_indicator`:
   the pooled score of the current agents against their own ~0.6x-age selves
   (at least 10k games old), and how far the policy has moved from them as a

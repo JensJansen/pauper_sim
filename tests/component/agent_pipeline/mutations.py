@@ -18,6 +18,7 @@ ENV = {}
 U = "tests/unit"
 AP = "tests/component/agent_pipeline"
 TEST_PATHS = [
+    f"{U}/rl/model/test_facts.py", f"{U}/rl/model/test_facts_arch.py", f"{AP}/test_facts_agent.py",
     f"{U}/rl/training/test_ppo_math.py", f"{U}/rl/training/test_ppo_padding.py", f"{U}/rl/training/test_ppo_chunking.py",
     f"{U}/rl/training/test_rollout_parallel_boundary.py",
     f"{U}/rl/league/test_pfsp_reference.py", f"{U}/rl/league/test_schedules_properties.py",
@@ -39,6 +40,7 @@ LR = "rl/league/league_runner.py"
 TR = "rl/training/train.py"
 BA = "rl/training/batched.py"
 AG = "rl/decision/agent.py"
+FA = "rl/model/facts.py"
 RW = "rl/rewards.py"
 ST = "evaluation/stats.py"
 VD = "evaluation/verdicts.py"
@@ -201,4 +203,34 @@ MUTATIONS = [
      "the in-process league collection plays one game at a time whatever collect_in_flight is"),
     (LR, 'overlap_collect=overlap_collect, collect_in_flight=collect_in_flight, **hp)', 'overlap_collect=overlap_collect, **hp)',
      'session_start does not record collect_in_flight'),
+    # --- test C's facts arm (2026-12-28; docs/experiments/2026-12-28_injected_facts.md) ---
+    (FA, 'self.see(seat_view(e, self.seat))', 'self.see(e)',
+     'the tracker reads the omniscient record (a leak)'),
+    (FA, 'elif kind == "shuffle" and e["owner"] == self.seat:\n            self.library.clear()',
+     'elif kind == "shuffle" and e["owner"] == self.seat:\n            pass',
+     "a shuffle doesn't clear the known prefix"),
+    (FA, 'del lib[p - self._card]', 'del lib[p]',
+     "a multi-card move's later cards are deleted at their raw position"),
+    (FA, 'self.opp_turn, self.opp_casts = e["turn"], set()', 'self.opp_turn = e["turn"]',
+     "the opponent's casts are never reset"),
+    (FA, '            if e["from_zone"] == "hand":\n                self._left_opp_hand(e["card"])\n', '',
+     "a cast from hand doesn't leave the known hand"),
+    (FA, '        if self.opp_hand[name] > 0:\n            self.opp_hand[name] -= 1', '        self.opp_hand[name] -= 1',
+     'the known hand has no floor at 0'),
+    (FA, '(self.library[0] if self.library else None)', '(self.library[-1] if self.library else None)',
+     'the top fact reads the deepest known card'),
+    (AG, '        dec = self._with_facts(dec, state, seat)\n', '',
+     'the facts are never appended'),
+    (AG, 'tracker = self.facts.get(seat)', 'tracker = next(iter(self.facts.values()), None)',
+     "a mirror's two seats share one tracker"),
+    (AG, '        self.facts = {}\n        self.record = {}', '        self.record = {}',
+     'reset() keeps the facts trackers'),
+    (AG, '(self.main.encoder.memory or self.main.encoder.facts)', 'self.main.encoder.memory',
+     'uses_record ignores facts: a facts game runs without the record'),
+    ("rl/model/deck.py", 'if i == 0 and self.facts_dim:', 'if i == 1 and self.facts_dim:',
+     'the facts reach trunk layer 1, not layer 0'),
+    ("rl/model/deck.py", 'facts = scalar_features[:, SCALAR_FEATURE_DIM:]', 'facts = scalar_features[:, SCALAR_FEATURE_DIM - 1:]',
+     'the facts block is split one column early'),
+    ("rl/model/arch.py", '            self.register_buffer("facts_on", torch.tensor(True))', '            pass',
+     'facts_on is not registered: a loader rebuilds a facts network without its facts'),
 ]

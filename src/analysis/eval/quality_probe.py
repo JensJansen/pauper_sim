@@ -25,7 +25,8 @@ Modes (the subject's only; the opponent always plays pure greedy):
   nohidden  zero GRU state only
   noprev    no previous-action/pointer inputs only
 A memory network (the memory arm) reads its game record at every decision exactly as SeatAgent does, in every mode: no
-mode takes the record away (nomem is the GRU's memory only).
+mode takes the record away (nomem is the GRU's memory only). A facts network (test C) gets its facts the same way
+(SeatAgent._with_facts), in every mode.
 
 Counterfactuals ("life := 1") rerun the same forward with one player's life set to 1 in BOTH life representations (the
 /LIFE_CAP column and the fine /LIFE_FINE_CAP one); a memory network's rerun reads the same record summary.
@@ -108,7 +109,8 @@ class ProbeAgent(A.SeatAgent):
     """A SeatAgent with an override rule, memory ablations and instrumentation. Its decide() duplicates
     SeatAgent.decide (begin, rl.decision.agent._forward and _finish: it needs the forward's inputs for the
     counterfactuals), a memory network's game record included: it reads it through SeatAgent's own per-seat record cache
-    (_memory_callable), after the forced-move return as SeatAgent.begin does. tests/unit/scripts/test_quality_probe.py pins that mode none plays exactly like SeatAgent, with a
+    (_memory_callable), after the forced-move return as SeatAgent.begin does, and a facts network's facts through its
+    per-seat trackers (_with_facts). tests/unit/scripts/test_quality_probe.py pins that mode none plays exactly like SeatAgent, with a
     baseline and with a memory network, to catch drift. Its DecisionResult carries no memory: quality_probe never
     records transitions."""
 
@@ -268,10 +270,11 @@ class ProbeAgent(A.SeatAgent):
             self._observe(state, seat, dec, dec.sole_action)
             return A.DecisionResult(A._executor_for(state, dec.sole_action, dec.fixed_table, dec.identities), None, None,
                                     A._is_pass(dec.sole_action, dec.fixed_table))
+        dec = self._with_facts(dec, state, seat)
         vocab_idx, features, kpm, _ = pad_token_batch([dec.tokens])
         full_mask = A._padded_full_mask(dec.full_mask, dec.n_fixed, vocab_idx.shape[1], "cpu").unsqueeze(0)
         with torch.inference_mode():
-            memory = self._memory_callable(state, seat)() if self.uses_record else None
+            memory = self._memory_callable(state, seat)() if net.encoder.memory else None
             mine, theirs, reps = net.encoder(vocab_idx, features, kpm, features[:, :, -1], memory=memory)
             scalar_t = torch.as_tensor(dec.scalar, dtype=torch.float32).unsqueeze(0)
             kw = {"hidden": hidden, "prev_action": net.prev_action_symbols([prev_action]),
