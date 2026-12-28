@@ -3,8 +3,8 @@
 **Status:** planned 2026-12-27; the owner answered all ten questions the same day (at the end). The owner, 2026-12-27:
 P7 is the next item to implement, all of it (steps 0 to 6), before any other work; it applies from the next batch of
 training runs. The plan is final: its one condition, the broader bitwise check of the row memo (question 5), passed
-on 2026-12-27 (2,064 games, every one identical). Steps 0 to 5 are done (2026-12-27, results under Steps): step 5
-chose 12 workers with 8 games in flight.
+on 2026-12-27 (2,064 games, every one identical). **Done 2026-12-27**, all seven steps (results under Steps): step 5
+chose 12 workers with 8 games in flight, and step 6 passed (SS 53.5%, the run 1.69 times faster).
 
 ## Goal and constraint
 
@@ -383,6 +383,25 @@ iterations each, lean (`overlap_collect` on), one cell at a time on an otherwise
   9.4% of game time with baseline networks (0.491 to 0.445 s a game), 6.9% with memory networks (0.707 to 0.658 s).
 - The whole speedup over one game at a time is measured by step 6's two arms, which differ only in it.
 
+**Step 6 results (2026-12-27).** Two fresh leagues of the v2 recipe, unseeded like the baselines, 52 iterations
+(4,992 games per deck), lean, 12 workers in both, one at a time on an otherwise idle machine: `seq` with 1 game in
+flight, `bat` with 8 (`archive/p7_ab/`, gitignored: `ab.py`, the logs, `results.jsonl`, `eval_p1.json`,
+`metrics_p1.txt`).
+- **SS (bat against seq, ids 23 to 25, 300 games a deck and id): 53.5% [51.8, 55.1], inside 46 to 54%: passed**,
+  no rerun. By deck (each a mirror): dmir_terror 73.9%, elves 31.9%, mono_red_rally 54.3%, rakdos_madness 53.8%.
+- **Wall time: 2,944 s against 1,743 s, 1.69 times faster.** Collection's exposed time (beyond the update it overlaps)
+  fell from 724 to 204 s. The update fell from 2,204 to 1,525 s: it shares the cores with the next round's
+  collection, which now ends sooner.
+- **Training metrics, bat over seq, means of 208 updates each:** KL 1.07, entropy 0.99, explained variance 1.01, clip
+  fraction 1.02, value loss 0.91, transitions per game (episode length, and with it buffer size) 0.91. No gross
+  error: no field is off from the first iterations, and the arms are unseeded, so their first rounds differ already
+  (dmir_terror's first round, 182 against 110 transitions per game). By deck, episode lengths are 0.92, 0.77, 1.03
+  and 0.97. Elves' gap opened during training (about 0.87 in the first 16 iterations, about 0.65 in the last 20) and
+  goes with its mirror score: bat's elves learned a different, weaker line. G4 and G5 are the proof of equivalence;
+  this pair was a smoke test.
+- **Extrapolated:** 10 times this run's iterations at its average pace is a 50k-games-per-deck run in about 4.8 h,
+  against 8.75 h for `small_v2` (6 workers, one game at a time).
+
 **Expected gain.**
 - Batching alone, simulated on real rounds: 1.36 times faster collection.
 - With the memo: about 1.5.
@@ -392,6 +411,9 @@ iterations each, lean (`overlap_collect` on), one cell at a time on an otherwise
   8.75 h to about 5.6 to 6.3 h.
 - For memory networks on 10 workers the update caps the whole run at 1.85.
 - R11's estimate of 1.5 to 2 was a hypothesis; this projection is measured and lower.
+- Measured by step 6 (above): the whole run 1.69 times faster, above the projection. The projection took the update
+  as hidden and unaffected; measured at 12 workers, it is most of the run's time and slows while collection shares its
+  cores, so shorter collection speeds it up too (2,204 to 1,525 s).
 
 ## The equivalence allowance (owner, 2026-12-27)
 

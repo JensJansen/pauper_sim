@@ -19,6 +19,7 @@ and `tests/component/action_space/PLAN.md`.
 | Idea | Result | Evidence |
 |---|---|---|
 | Overlapped collection: workers collect the next round on weights one update old (`overlap_collect`) | Not harmful (+0.10 points [-1.05, +1.25]) and 24% faster. Adopted. | OA |
+| P7, throughput: several games in flight per collection worker, one forward per network, plus a memo of off-battlefield card rows | Logits within 1e-5 of one game at a time over 564,682 decisions (G4), the same games game for game (G5). A 5k-games-per-deck pair: SS 53.5% [51.8, 55.1] between the arms, the run 1.69 times faster (12 workers, 8 games in flight, calibrated). Adopted from the next batch (2026-12-27). | `experiments/2026-12-27_p7_throughput.md` |
 | Best response for elves: a fresh agent trained against the frozen field | Ties the league agent against the field (47.6% against 47.8%). Its +4 points head-to-head are mirror specialization. The other decks were not run (owner's stop rule). | TP 2.1 |
 | P4, exploitability (D14): from each deck's final `small_v2` agent, a learner trained 19,968 games against the frozen agents | No exploit found: `rakdos_madness` -3.9 points, `dmir_terror` -0.1. `elves` and `mono_red_rally` were not run (owner's rule, 2026-12-25: skip P4 if `dmir_terror` shows no progress). | `experiments/2026-12-25_p4_exploitability.md` |
 | Learning-rate decay | From scratch, 55.9% against a control at 25k and 57.8% at 50k (one seed each). As a branch from 100k, a lead (53.2%) that a second branch did not confirm (50.4%). Kept, inside v2. | TP 2.3a; R11 O1, F10 |
@@ -36,7 +37,7 @@ and `tests/component/action_space/PLAN.md`.
 | One deck-conditioned network shared by all decks | Transfer of 59.4% at 5k games, fading to 51.8% by 10k. | R11 O6 |
 | One-turn tactical overrides: take free lethal, chump-block a lethal attack, attack with everything | No change in score: one-turn tactics are not where the agents lose. | R12 G2 |
 | P0, an absolute-quality suite | Built: `src/analysis/eval/quality_probe.py`. Behavior probes added 2026-12-27 (owner): mulligan by land count, counters held with no mana up, instant timing, unspent mana, Cleansing Wildfire's targets. | R12 P0 |
-| P1, fine-resolution life columns (Phase 3a) | The critic learned life, at 8.5 to 19 times the control's response, but the policy did not, and strength did not move (S = 50.1% [49.3, 50.9]). Kept as standard (owner, 2026-12-23). | R12 8.1 |
+| P1, fine-resolution life columns (Phase 3a) | The critic learned life, at 8.5 to 19 times the control's response, but the policy did not, and strength did not move (SS = 50.1% [49.3, 50.9]). Kept as standard (owner, 2026-12-23). | R12 8.1 |
 | P3, a life-difference prior in the critic | Skipped (owner, 2026-12-24): P1 already made the critic respond to damage. | R12 8.1 |
 | P2, auxiliary heads predicting life swings and the game's end | Skipped (owner, 2026-12-24): like P3 it works on the critic, and Phase 3a showed the critic isn't what keeps play naive. | R12 8.1 |
 | More screens of PPO settings: entropy, clipping, epochs | Not pursued: the optimization is healthy, and the evidence points to representation and signal. | R12 6 |

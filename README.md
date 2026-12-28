@@ -542,6 +542,9 @@ seeds), not what training sees on average: the networks, rewards, pool and updat
 are the same, and the logits match one game at a time within 1e-5
 (`docs/experiments/2026-12-27_p7_throughput.md`). `--matchup` and `--log` always play
 one game at a time.
+On this machine (6 cores) 12 workers with 8 games in flight was the fastest
+setting for both network kinds, and trained a 5k-games-per-deck run 1.69 times
+faster than one game at a time (2026-12-27). The next batch of runs uses it.
 
 `--games-per-iteration` isn't a flag — defaults to `max(1, n_workers)`,
 overridable via the run-config's `games_per_iteration`.
