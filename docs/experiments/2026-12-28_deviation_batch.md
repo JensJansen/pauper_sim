@@ -26,6 +26,7 @@ Rules text is quoted from the Comprehensive Rules effective 2026-11-06 (media.wi
 | D-95 (new) | A multi-block's damage split is chosen in the declare blockers step, not the combat damage step (510.1) | found 2026-12-28, fix now (with D-80) |
 | D-96 (new) | There is no beginning of combat step (507) and no end of combat step (511) | found 2026-12-28, fix now |
 | D-97 (new) | With no attackers, the declare blockers and combat damage steps still run (508.8 skips them) | found 2026-12-28, fix now |
+| D-99 (new) | Attackers are declared inside the declare attackers step's priority round, not before it (508.1, 508.2) | found 2026-12-28 while adding the beginning of combat step; fixed with D-96 |
 
 Recorded, not fixed (owner, second round): D-94, a bestowed Aura that becomes a creature again only after the spell
 has resolved, becomes authorized; so does the new D-98, a library search that shows the searcher only the cards it
@@ -36,9 +37,10 @@ engine's law, never revisited).
 
 ## The plan, one commit per item
 
-Engine work goes on the engine branch `deviation-batch`, with one commit per item, each with its tests. The branch is
-then merged into engine `main` and deleted locally and on the remote. In this repo, one commit carries D-72, the
-regenerated pins and docs, and the pointer bump. Both repos are pushed.
+Engine work goes to engine `main` one item at a time, each commit with its tests, through a short-lived branch that is
+merged and deleted (planned as one `deviation-batch` branch; changed to per-item merges as the work went). In this repo,
+a commit on `injected-facts` bumps the pointer after an item or a group of items, with the docs, the regenerated pins,
+golden and action snapshot it needs; D-72's encoder change is its own. Both repos are pushed after each.
 
 1. **D-93**, `engine/src/game/effects/undercity.py::_finish_throne`. Replace
    `rest = [c for c in revealed if c is not chosen] ...` with `rest = list(revealed)` and `rest.remove(chosen)` when
@@ -82,6 +84,10 @@ regenerated pins and docs, and the pointer bump. Both repos are pushed.
      mana emptying, no priority). `END_OF_COMBAT` is not skipped.
    - 511.3: `state.attackers` and `state.blocked_by` are cleared as `END_OF_COMBAT` ends, no longer in the damage
      step.
+   - D-99 (found while adding `BEGINNING_OF_COMBAT`): attackers were declared inside the declare attackers step's
+     priority round, so a player could act between declarations, and declare more after the opponent answered. The
+     declaration is now a decision of its own before that priority (508.1, 508.2), pending kind `declare_attackers`,
+     closed by a new row, `Done attacking`, after the Attack rows; goad gates it instead of `Pass`.
    - D-88: a new `FIRST_STRIKE_DAMAGE` member before `COMBAT_DAMAGE`. It is entered only if an attacking or blocking
      creature has first strike as combat damage begins (510.4), and the engine records which creatures those are.
      Each step deals its own damage, checks state-based actions, puts triggers on the stack and gives priority

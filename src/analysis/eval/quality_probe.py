@@ -68,7 +68,8 @@ CREATURE = game.CardType.CREATURE
 # ponytail: the league's counters, by name; add a deck's own when one plays others.
 COUNTERS = ("Counterspell", "Spell Pierce")
 WINDOW = {"untap": "upkeep/draw", "upkeep": "upkeep/draw", "draw": "upkeep/draw", "main1": "main", "main2": "main",
-          "declare_attackers": "combat", "declare_blockers": "combat", "combat_damage": "combat", "end": "end"}
+          "beginning_of_combat": "combat", "declare_attackers": "combat", "declare_blockers": "combat",
+          "first_strike_damage": "combat", "combat_damage": "combat", "end_of_combat": "combat", "end": "end"}
 MULL_VARIANTS = 24  # sculpted hands per land count (mulligan_audit's in-run check uses 6)
 
 
@@ -87,8 +88,8 @@ def _free_power(state, seat, attackers):
 
 
 def _is_attack_window(state, seat):
-    return (state.phase is game.turn.Phase.DECLARE_ATTACKERS and state.active_idx == state.turn_player_idx == seat
-            and state.pending_resolution is None and state.active_mana_subdecision is None)
+    """`seat` is declaring attackers (the declare attackers step's own decision, before its priority)."""
+    return state.active_idx == state.turn_player_idx == seat and _pend_kind(state) == "declare_attackers"
 
 
 def _pend_kind(state):

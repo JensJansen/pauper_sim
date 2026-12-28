@@ -326,10 +326,10 @@ def engine_option_count(state, identities):
     if mana_sub is not None:
         return None  # legality there is a per-permanent predicate with no option list; checked by mask only
     if pend is None:
-        if state.phase is game.turn.Phase.DECLARE_ATTACKERS and state.active_idx == state.turn_player_idx:
-            return sum(1 for p in state.battlefield if game.creature_attack_eligible(state, p))
         return None
     k = pend["kind"]
+    if k == "declare_attackers":
+        return sum(1 for p in state.battlefield if game.creature_attack_eligible(state, p))
     if k == "declare_blockers":
         return sum(1 for p in state.battlefield if game.creature_block_eligible(state, p))
     if k == "choose_permanent":
@@ -385,12 +385,17 @@ def metamorphic_checks(state, seat, deck_ctx, horizon, base_tokens, base_scalar,
     opp = state.players[1 - seat]
     # 1. hidden information: reordering the opponent's hand and both libraries must change nothing observable -- not
     # the tokens and scalars, nor which actions are legal (the mask the policy is sampled under, forced or not)
+    # A hand the open decision reveals (Mesmeric Fiend's pick) is not hidden: its tokens come in hand order, so shuffling
+    # it would only reorder the tokens and the mask together.
+    pend = state.pending_resolution
+    hand_revealed = pend is not None and pend.get("graveyard") is opp.hand
     saved = [(pl.hand, list(pl.hand), pl.library, list(pl.library)) for pl in state.players]
     rng = random.Random(len(base_tokens))
     try:
         for pl in state.players:
             rng.shuffle(pl.library)
-        rng.shuffle(opp.hand)
+        if not hand_revealed:
+            rng.shuffle(opp.hand)
         after = build_token_set_(state, seat, vocab)
         after_scalar = np.asarray(_scalar_features(state, seat, horizon), dtype=np.float32)
         hidden_ok = _signature(after, after_scalar) == _signature(base_tokens, base_scalar)

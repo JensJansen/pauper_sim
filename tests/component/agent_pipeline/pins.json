@@ -194,7 +194,7 @@
   ],
   "trunk_layers.0.weight": [
    128,
-   220
+   223
   ],
   "trunk_layers.1.bias": [
    128
@@ -204,7 +204,7 @@
    128
   ]
  },
- "deck_net_params": 370437,
+ "deck_net_params": 370821,
  "live_checkpoint_keys": [
   "net",
   "optimizer"
