@@ -62,7 +62,7 @@ its result becomes a line in `LEDGER.md`. Citations such as R12 G5 are the docum
 ## The deviation batch
 
 **Under way since 2026-12-28** (plan, rulings and progress: `docs/experiments/2026-12-28_deviation_batch.md`). Fixed
-so far: D-72 (its siblings included), D-78, D-84, D-89 and D-93; D-94 and the new D-98 authorized by the owner. The
+so far: D-72 (its siblings included), D-78, D-84, D-89, D-92 and D-93; D-94 and the new D-98 authorized by the owner. The
 table below is as it stood before the batch.
 
 **Unauthorized deviations** (owner's definition, 2026-12-24, in CLAUDE.md): known and highly unimpactful, but fixing

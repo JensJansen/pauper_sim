@@ -69,8 +69,9 @@ regenerated pins and docs, and the pointer bump. Both repos are pushed.
 7. **D-92**.
    - `execute_may_cast` takes a `prototyped` flag, which `_resolve_hit` passes through so the cast uses the hit's
      `"prototype"` spec.
-   - A new row, `Cast prototyped (may)`, comes after `Decline (may)` in `engine/src/drl_env/_actions_table.py`, only in
-     tables whose deck holds a prototype card (`monster_tron`).
+   - A new row, `Cast (may, prototyped)`, comes after `Decline (may)` in `engine/src/drl_env/_actions_table.py`, in
+     tables whose deck has the may-cast (Maelstrom Colossus: `monster_tron`). It is legal only for a prototype hit
+     whose prototype spell's mana value is under 8 (702.85a); `Cast (may)` is legal only when the plain cast is.
    - This repo's action-table snapshot, `test_action_table_order` and the README's row list change with it.
 8. **Combat: D-96 and D-97, then D-88, then D-80 with D-95, then D-74**. These are separate commits in
    `engine/src/game/turn.py` and `engine/src/game/effects/combat.py`.
