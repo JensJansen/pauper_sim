@@ -1,0 +1,366 @@
+{
+ "edited_decisions": 72176,
+ "test_decisions": 23766,
+ "test_decisions_both_kept": 23766,
+ "in_window_share": 1.0,
+ "networks": {
+  "small_v2_mem": {
+   "decisions": 11883,
+   "games": 971,
+   "stages": {
+    "direct": {
+     "follow_rate": 0.1893461247159808,
+     "interval": [
+      0.1616592028551814,
+      0.21889147223644698
+     ],
+     "verdict": "partial",
+     "chance_follow_rate": 0.18741058655221746,
+     "chance_interval": [
+      0.15988325057092964,
+      0.21680685266803063
+     ],
+     "follow_rate_where_right": 0.0065534703604408695,
+     "where_right_interval": [
+      0.002078695169926348,
+      0.012473759920216626
+     ],
+     "where_right_decisions": 3357,
+     "unedited_accuracy": 0.2825044180762434,
+     "unedited_interval": [
+      0.255432584747449,
+      0.3105203363405059
+     ],
+     "scaled_change": [
+      0.13361457735300064,
+      0.16776429116725922,
+      0.28475329279899597
+     ],
+     "consecutive_median": 0.07063034921884537
+    },
+    "mine": {
+     "follow_rate": 0.20390473786080957,
+     "interval": [
+      0.17758586415141442,
+      0.23036170295705113
+     ],
+     "verdict": "partial",
+     "chance_follow_rate": 0.20390473786080957,
+     "chance_interval": [
+      0.17758586415141442,
+      0.23036170295705113
+     ],
+     "follow_rate_where_right": 0.0,
+     "where_right_interval": [
+      0.0,
+      0.0
+     ],
+     "where_right_decisions": 3578,
+     "unedited_accuracy": 0.301102415215013,
+     "unedited_interval": [
+      0.27112455061892365,
+      0.33118848853377514
+     ],
+     "scaled_change": [
+      0.03216293081641197,
+      0.0460905060172081,
+      0.06375351920723915
+     ],
+     "consecutive_median": 0.34151795506477356
+    },
+    "theirs": {
+     "follow_rate": 0.20752335268871497,
+     "interval": [
+      0.18190452774215335,
+      0.23431206083071698
+     ],
+     "verdict": "partial",
+     "chance_follow_rate": 0.20769166035512918,
+     "chance_interval": [
+      0.18219670383405073,
+      0.23463183217385503
+     ],
+     "follow_rate_where_right": 0.0,
+     "where_right_interval": [
+      0.0,
+      0.0
+     ],
+     "where_right_decisions": 3555,
+     "unedited_accuracy": 0.29916687705124967,
+     "unedited_interval": [
+      0.2702216051477001,
+      0.327599660601018
+     ],
+     "scaled_change": [
+      0.03331451117992401,
+      0.04804017394781113,
+      0.06845525652170181
+     ],
+     "consecutive_median": 0.23303112387657166
+    },
+    "trunk": {
+     "follow_rate": 0.19767735420348398,
+     "interval": [
+      0.1704844716972728,
+      0.22474932583762777
+     ],
+     "verdict": "partial",
+     "chance_follow_rate": 0.19759320037027686,
+     "chance_interval": [
+      0.170400994158316,
+      0.22463224571822205
+     ],
+     "follow_rate_where_right": 0.0,
+     "where_right_interval": [
+      0.0,
+      0.0
+     ],
+     "where_right_decisions": 3518,
+     "unedited_accuracy": 0.2960531852225869,
+     "unedited_interval": [
+      0.2673720284414171,
+      0.3256345851314747
+     ],
+     "scaled_change": [
+      0.009509825147688389,
+      0.015462672337889671,
+      0.024464579299092293
+     ],
+     "consecutive_median": 0.5429441928863525
+    },
+    "h": {
+     "follow_rate": 0.22443827316334258,
+     "interval": [
+      0.1967886468542589,
+      0.2529914405959973
+     ],
+     "verdict": "partial",
+     "chance_follow_rate": 0.22426996549692838,
+     "chance_interval": [
+      0.19668115313971787,
+      0.2528224355133313
+     ],
+     "follow_rate_where_right": 0.0006062443164595332,
+     "where_right_interval": [
+      0.0,
+      0.0015828546592898
+     ],
+     "where_right_decisions": 3299,
+     "unedited_accuracy": 0.27762349575023143,
+     "unedited_interval": [
+      0.25017023417911527,
+      0.3055878187462337
+     ],
+     "scaled_change": [
+      0.0010485273669473827,
+      0.0017778808251023293,
+      0.0029267697827890515
+     ],
+     "consecutive_median": 2.6099109649658203
+    }
+   },
+   "policy": {
+    "flip_rate": [
+     0.00016830766641420518,
+     [
+      0.0,
+      0.0004261230581652612
+     ]
+    ],
+    "kl": [
+     2.3182171318031623e-07,
+     [
+      1.9055354836003382e-07,
+      2.830788000805432e-07
+     ]
+    ],
+    "abs_value_change": [
+     0.0004086136108800878,
+     [
+      0.00038257789861963844,
+      0.0004348292511189882
+     ]
+    ]
+   }
+  },
+  "small_v2_mem_b": {
+   "decisions": 11883,
+   "games": 971,
+   "stages": {
+    "direct": {
+     "follow_rate": 0.2053353530253303,
+     "interval": [
+      0.17792958269345407,
+      0.23518563618257451
+     ],
+     "verdict": "partial",
+     "chance_follow_rate": 0.20592442985778003,
+     "chance_interval": [
+      0.17830707988087507,
+      0.2360403290239214
+     ],
+     "follow_rate_where_right": 0.0002965599051008304,
+     "where_right_interval": [
+      0.0,
+      0.000922566099890345
+     ],
+     "where_right_decisions": 3372,
+     "unedited_accuracy": 0.2837667255743499,
+     "unedited_interval": [
+      0.2550460575710854,
+      0.31174507087228825
+     ],
+     "scaled_change": [
+      0.13728433847427368,
+      0.20824585855007172,
+      0.4564007669687271
+     ],
+     "consecutive_median": 0.06510528922080994
+    },
+    "mine": {
+     "follow_rate": 0.20600858369098712,
+     "interval": [
+      0.17996383787875794,
+      0.23205238728649394
+     ],
+     "verdict": "partial",
+     "chance_follow_rate": 0.20600858369098712,
+     "chance_interval": [
+      0.1798808816551118,
+      0.23196849060755817
+     ],
+     "follow_rate_where_right": 0.0002936857562408223,
+     "where_right_interval": [
+      0.0,
+      0.0009288069561614509
+     ],
+     "where_right_decisions": 3405,
+     "unedited_accuracy": 0.2865438020701843,
+     "unedited_interval": [
+      0.25834033812702484,
+      0.31645554007480653
+     ],
+     "scaled_change": [
+      0.0235885139554739,
+      0.03531995415687561,
+      0.05382298678159714
+     ],
+     "consecutive_median": 0.31341010332107544
+    },
+    "theirs": {
+     "follow_rate": 0.20028612303290416,
+     "interval": [
+      0.17448743772210173,
+      0.22764648846114166
+     ],
+     "verdict": "partial",
+     "chance_follow_rate": 0.19944458470083312,
+     "chance_interval": [
+      0.1737845300591177,
+      0.22660657249521418
+     ],
+     "follow_rate_where_right": 0.0025352112676056337,
+     "where_right_interval": [
+      0.0,
+      0.0062259177703633175
+     ],
+     "where_right_decisions": 3550,
+     "unedited_accuracy": 0.29874610788521416,
+     "unedited_interval": [
+      0.2700756038814077,
+      0.32768552699672243
+     ],
+     "scaled_change": [
+      0.029536171816289425,
+      0.0428997203707695,
+      0.06214618496596813
+     ],
+     "consecutive_median": 0.19197602570056915
+    },
+    "trunk": {
+     "follow_rate": 0.19431120087519987,
+     "interval": [
+      0.16818399348707608,
+      0.21978728941431966
+     ],
+     "verdict": "partial",
+     "chance_follow_rate": 0.19389043170916434,
+     "chance_interval": [
+      0.1675618408893258,
+      0.21943083569156963
+     ],
+     "follow_rate_where_right": 0.0005602240896358543,
+     "where_right_interval": [
+      0.0,
+      0.0014957073722503033
+     ],
+     "where_right_decisions": 3570,
+     "unedited_accuracy": 0.30042918454935624,
+     "unedited_interval": [
+      0.2723994274869442,
+      0.33115231373516224
+     ],
+     "scaled_change": [
+      0.00720732775516808,
+      0.012925802730023861,
+      0.026983851566910744
+     ],
+     "consecutive_median": 0.6173354387283325
+    },
+    "h": {
+     "follow_rate": 0.21408735167886897,
+     "interval": [
+      0.18638972966456208,
+      0.24160797894557262
+     ],
+     "verdict": "partial",
+     "chance_follow_rate": 0.21408735167886897,
+     "chance_interval": [
+      0.18638972966456208,
+      0.24160797894557262
+     ],
+     "follow_rate_where_right": 0.0,
+     "where_right_interval": [
+      0.0,
+      0.0
+     ],
+     "where_right_decisions": 3577,
+     "unedited_accuracy": 0.30101826138180593,
+     "unedited_interval": [
+      0.27342632517587273,
+      0.33132687477490985
+     ],
+     "scaled_change": [
+      0.0010124363470822573,
+      0.002000588458031416,
+      0.004590902244672179
+     ],
+     "consecutive_median": 2.463749408721924
+    }
+   },
+   "policy": {
+    "flip_rate": [
+     0.0004207691660355129,
+     [
+      8.437697872495677e-05,
+      0.0008188167367359256
+     ]
+    ],
+    "kl": [
+     2.2773758566073308e-06,
+     [
+      1.7432245396930939e-06,
+      2.889822119425657e-06
+     ]
+    ],
+    "abs_value_change": [
+     0.000994589815997349,
+     [
+      0.0009114115181796408,
+      0.0010829816105611878
+     ]
+    ]
+   }
+  }
+ }
+}

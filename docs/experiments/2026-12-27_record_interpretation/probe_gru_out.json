@@ -1,0 +1,196 @@
+{
+ "arms": [
+  "small_v2_mem",
+  "small_v2_mem_b"
+ ],
+ "baselines": [
+  "small_v2",
+  "small_v2_b"
+ ],
+ "networks": [
+  "small_v2_mem",
+  "small_v2_mem_b",
+  "small_v2",
+  "small_v2_b"
+ ],
+ "test_games": 4320,
+ "targets": {
+  "revealed_hand": {
+   "metric": "pooled AUROC",
+   "networks": {
+    "small_v2_mem": 0.8004493726982551,
+    "small_v2_mem_b": 0.7899172413944558,
+    "small_v2": 0.7917803973034112,
+    "small_v2_b": 0.7978442145536484
+   },
+   "diff": 0.00037100111782562006,
+   "interval": [
+    -0.0021157245486541796,
+    0.0028788263973129604
+   ],
+   "better": false,
+   "worse": false,
+   "kept_names": {
+    "dmir_terror": [
+     "Contaminated Aquifer",
+     "Ice Tunnel",
+     "Island"
+    ],
+    "elves": [
+     "Avenging Hunter",
+     "Forest",
+     "Fyndhorn Elves",
+     "Generous Ent",
+     "Gingerbread Cabin",
+     "Llanowar Elves",
+     "Masked Vandal",
+     "Nyxborn Hydra",
+     "Priest of Titania",
+     "Quirion Ranger",
+     "Sagu Wildling",
+     "Timberwatch Elf",
+     "Wellwisher"
+    ],
+    "rakdos_madness": [
+     "Bojuka Bog",
+     "Jagged Barrens",
+     "Mountain",
+     "Rakdos Carnarium",
+     "Swamp"
+    ]
+   },
+   "examples": {
+    "train_rows": 800412,
+    "test": 923055
+   }
+  },
+  "brainstorm_top": {
+   "metric": "accuracy",
+   "networks": {
+    "small_v2_mem": 0.29359133126934983,
+    "small_v2_mem_b": 0.3034984520123839,
+    "small_v2": 0.29591331269349846,
+    "small_v2_b": 0.3021671826625387
+   },
+   "diff": -0.000495356037151784,
+   "interval": [
+    -0.006678085080661136,
+    0.0057072617016630705
+   ],
+   "better": false,
+   "worse": false,
+   "kept_names": {
+    "dmir_terror": [
+     "Abandon Attachments",
+     "Agony Warp",
+     "Brainstorm",
+     "Cast Down",
+     "Contaminated Aquifer",
+     "Counterspell",
+     "Deep Analysis",
+     "Ice Tunnel",
+     "Island",
+     "L\u00f3rien Revealed",
+     "Mental Note",
+     "Murmuring Mystic",
+     "Sneaky Snacker",
+     "Snuff Out",
+     "Spell Pierce",
+     "Thought Scour",
+     "Unexpected Fangs"
+    ]
+   },
+   "examples": {
+    "train_rows": 64921,
+    "test": 32300
+   }
+  },
+  "opponent_casts": {
+   "metric": "mean AUROC per name",
+   "networks": {
+    "small_v2_mem": 0.7375608919673927,
+    "small_v2_mem_b": 0.7357869318604211,
+    "small_v2": 0.7326941094297715,
+    "small_v2_b": 0.737267885457367
+   },
+   "diff": 0.001692914470337703,
+   "interval": [
+    0.0002333415494288116,
+    0.0031348071721265546
+   ],
+   "better": true,
+   "worse": false,
+   "kept_names": {
+    "dmir_terror": [
+     "Abandon Attachments",
+     "Agony Warp",
+     "Brainstorm",
+     "Cast Down",
+     "Counterspell",
+     "Deep Analysis",
+     "Gurmag Angler",
+     "L\u00f3rien Revealed",
+     "Mental Note",
+     "Murmuring Mystic",
+     "Sneaky Snacker",
+     "Snuff Out",
+     "Spell Pierce",
+     "Thought Scour",
+     "Tolarian Terror",
+     "Unexpected Fangs"
+    ],
+    "elves": [
+     "Avenging Hunter",
+     "Fyndhorn Elves",
+     "Generous Ent",
+     "Lead the Stampede",
+     "Llanowar Elves",
+     "Masked Vandal",
+     "Nyxborn Hydra",
+     "Priest of Titania",
+     "Quirion Ranger",
+     "Sagu Wildling",
+     "Timberwatch Elf",
+     "Wellwisher",
+     "Winding Way"
+    ],
+    "mono_red_rally": [
+     "Burning-Tree Emissary",
+     "Chain Lightning",
+     "Clockwork Percussionist",
+     "End the Festivities",
+     "Experimental Synthesizer",
+     "Galvanic Blast",
+     "Goblin Bushwhacker",
+     "Goblin Tomb Raider",
+     "Lightning Bolt",
+     "Rally at the Hornburg",
+     "Reckless Impulse",
+     "Reckless Lackey",
+     "Voldaren Epicure"
+    ],
+    "rakdos_madness": [
+     "Alms of the Vein",
+     "End the Festivities",
+     "Faithless Looting",
+     "Fiery Temper",
+     "Grab the Prize",
+     "Highway Robbery",
+     "Kitchen Imp",
+     "Lightning Bolt",
+     "Vampire's Kiss",
+     "Voldaren Epicure"
+    ]
+   },
+   "examples": {
+    "train_rows": 1447835,
+    "test": 8719474
+   }
+  }
+ },
+ "better": [
+  "opponent_casts"
+ ],
+ "worse": [],
+ "credited": false
+}

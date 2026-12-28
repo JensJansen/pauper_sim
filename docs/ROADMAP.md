@@ -8,11 +8,11 @@ its result becomes a line in `LEDGER.md`. Citations such as R12 G5 are the docum
 1. **Memory: a public record of the whole game** (owner, 2026-12-24). Runs ended 2026-12-27: a fail. Strength score
    (SS) = 48.7% [47.9, 49.5] and the record not credited. The arm doesn't read its record (items 2 and 3). Results
    still to be written into `experiments/2026-12-24_memory_record.md`.
-2. **Where the record fails: interpretation or use** (owner, 2026-12-27; the next work). Test A traces the record
-   through today's agents: an edit of the record (the seat's own top card after Brainstorm) followed to the decision,
-   and linear probes at the reader's outputs. Test B trains a fresh reader on the same facts, to show the record can
-   be read at all. Test C (use, with facts injected) runs in the next training batch. The plan, file by file, and the
-   owner's six answers: `experiments/2026-12-27_record_interpretation.md`.
+2. **Where the record fails: interpretation or use** (owner, 2026-12-27). Tests A and B ran on 2026-12-27 and 28: a
+   fresh reader of the arm's design learns the record's facts (B, a complete success by the owner's ruling), and the
+   trained arm's reader holds none of them (A). So the record fails at interpretation, by training, not by design.
+   Still to run: test C, whether an agent handed the facts already interpreted uses them and gains SS. It trains in the
+   next batch and is designed then. Record: `experiments/2026-12-27_record_interpretation.md`.
 3. **Teach the agent to read its record: auxiliary targets** (owner, 2026-12-24: the opponent's hand, the experiment
    after the memory record; owner, 2026-12-27: widened to a training mechanism for reading the record). The true
    hand, and every other label below, is a training label only, never an input.
@@ -27,7 +27,8 @@ its result becomes a line in `LEDGER.md`. Citations such as R12 G5 are the docum
      | Top card after Brainstorm (accuracy) | 29% | 29% |
 
      The record answers all three almost exactly. Win/loss reward over 50k games per deck taught the arm none of it,
-     so the record needs a direct training signal.
+     so the record needs a direct training signal. Test B (item 2) showed the arm's design can learn them that way: a
+     fresh reader trained on the labels reached 0.913, 0.9997 and 76.8% (still climbing with data).
    - **The mechanism.** Small prediction heads, trained by their own losses beside PPO in the same update. They read
      the record's path into the network: the record query's row, or the trunk output it feeds. Their gradient then
      reaches the record reader directly, instead of only through the policy's win/loss signal. Targets, each a label

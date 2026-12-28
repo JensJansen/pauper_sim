@@ -1,0 +1,42 @@
+{
+ "arms": [
+  "small_v2_mem",
+  "small_v2_mem_b"
+ ],
+ "baselines": [
+  "small_v2",
+  "small_v2_b"
+ ],
+ "fail_line": {
+  "brainstorm_top": 0.296,
+  "opponent_casts": 0.855,
+  "revealed_hand": 0.849
+ },
+ "b_verdicts": {
+  "brainstorm_top": "partial",
+  "opponent_casts": "pass",
+  "revealed_hand": "gain"
+ },
+ "b_short_of_data": {
+  "brainstorm_top": true,
+  "opponent_casts": false
+ },
+ "b_design": "to the owner",
+ "a1_verdicts": {
+  "small_v2_mem": {
+   "direct": "partial",
+   "mine": "partial",
+   "theirs": "partial",
+   "trunk": "partial",
+   "h": "partial"
+  },
+  "small_v2_mem_b": {
+   "direct": "partial",
+   "mine": "partial",
+   "theirs": "partial",
+   "trunk": "partial",
+   "h": "partial"
+  }
+ },
+ "positive_control_suspect": true
+}

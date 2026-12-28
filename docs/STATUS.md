@@ -14,9 +14,12 @@ Where things stand. Update it when any of these change.
   flight (step 5's calibration, fixed for the batch: set it in each new config; `small_v2.json` keeps the 6 workers
   its runs used). A 5k-games-per-deck run trained 1.69 times faster than one game at a time, at SS 53.5% between the
   two (step 6). Record: `experiments/2026-12-27_p7_throughput.md`.
-- **Next: where the record fails** (owner, 2026-12-27): tests A and B of
-  `experiments/2026-12-27_record_interpretation.md`, being implemented. The deviation batch, the memory arm's
-  write-up, the behavior probes on the leagues and the auxiliary targets' design wait.
+- **Where the record fails** (owner, 2026-12-27): tests A and B of
+  `experiments/2026-12-27_record_interpretation.md` ran on 2026-12-27 and 28. A fresh reader of the arm's design
+  learns the record's facts (B, a complete success by the owner's ruling); the trained arm's reader holds none of them
+  (A). So the record fails at interpretation, by training. Test C (use) waits for the next batch.
+- **Next:** with the owner, which parts of the tests' code to keep (nothing of it is committed yet). The deviation
+  batch, the memory arm's write-up, the behavior probes on the leagues and the auxiliary targets' design wait.
 - **Running:** nothing from the training queue. The memory arm's runs (`experiments/2026-12-24_memory_record.md`) and
   their quality probes ended on 2026-12-27 at 08:26 (`logs/memory_2026-12-25/queue.log`).
 - **Replay site** (owner, 2026-12-26; a lean run publishes nothing itself): round robins of 20 games each, on the same

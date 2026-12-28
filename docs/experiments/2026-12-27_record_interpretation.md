@@ -1,9 +1,9 @@
 # Where does the record fail: interpretation or use? (tests A and B; C in the next batch)
 
 **Status:** planned 2026-12-27, while P7's calibration and A/B runs held the machine; the owner answered all six
-questions the same day (at the end). P7 finished the same day; implementation began then. Once the implementation
-and its tests are final, this document is cleaned up (owner, 2026-12-27): the planning scaffolding goes, the results
-stay.
+questions the same day (at the end). P7 finished the same day; implementation began then. Tests A and B ran on
+2026-12-27 and 28: the results are under Results. Once the implementation and its tests are final, this document is
+cleaned up (owner, 2026-12-27): the planning scaffolding goes, the results stay.
 It replaces an earlier draft of the same day, which tested only B (owner: less targeted).
 
 ## The question (owner, 2026-12-27)
@@ -186,6 +186,86 @@ resampling them). **T2 matters most** (owner: whether the agent can identify its
 
 Until C runs, A and B say where interpretation stops and whether the design is to blame. Only C says whether fixing it
 would pay.
+
+## Results (2026-12-28)
+
+**In one line:** the design can read the record, and no trained agent's reader does. The record's information fails
+at interpretation, by training: the reader can, but PPO never made it (the second row of the table above). Only C can
+say whether fixing it would pay.
+
+The four stages ran on the probe's 14,400 games, replayed. Every chunk's labels equal the probe's saved ones, and its
+trunk and GRU arrays are bitwise equal. Intervals are 95%, by resampling the test games. The raw outputs are in
+`logs/record_trace_2026-12-27/`. The JSON reports are in `2026-12-27_record_interpretation/`: `a1.json`, `a2.json`,
+`b.json`, `summary.json` (the verdicts), and the two probe JSONs A2 reuses.
+
+**Test B: the design can read the record.** Fresh readers, 7,200 episodes per deck:
+
+| Fact | One reader per fact | At 25% and 50% of the training games | One reader, all of a deck's facts | Pass | Best agent | Registered verdict |
+|---|---|---|---|---|---|---|
+| T2, top card (accuracy) | 76.8% [75.0, 78.6] | 58.1% [56.0, 60.1], 63.8% [61.9, 65.7] | 75.7% [74.1, 77.4] | 90% | 29.6% | partial, short of data |
+| T3, opponent's casts (mean AUROC) | 0.9997 [0.9997, 0.9998] | 0.9972 [0.9968, 0.9976], 0.9995 [0.9994, 0.9996] | not scored (below) | 0.95 | 0.855 | pass |
+| T1, still in hand (pooled AUROC) | 0.913 [0.908, 0.917] | 0.839 [0.833, 0.845], 0.882 [0.876, 0.886] | 0.907 [0.902, 0.911] | reported only | 0.849 | a gain |
+
+- **The owner's ruling** (2026-12-28, after the results): **B is a complete success**: the design can interpret the
+  record's facts. By the registered rule, T3 passing with T2 partial fitted neither outcome and went to the owner. No
+  fact failed, so the wider-reader rerun, registered for a fail, did not run.
+- **T2 is short of data.** It was still climbing at full data, 63.8% at half the training games against 76.8% at all
+  of them, which the learning-curve guard reads as "short of data", not "can't".
+- **One reader carries a deck's facts together as well as one reader per fact**, so the 128 columns showed no sign of
+  being too narrow.
+- **T3 has no all-facts score:** `mono_red_rally` has only T3, so it has no all-facts reader, and the code pools a score
+  only where every deck has one.
+
+**Test A1: the record edit.** 23,766 edited decisions on the test games, 11,883 per memory network from 971 games, all
+inside the 512-event window.
+- **The positive control was 55.8% [52.8, 58.8]**, against its 90% bar, so by the registered rule the edit test is
+  suspect. The likely cause is the reader itself: at 77% it often names the top card from which two cards were put
+  back rather than from their order. The owner judged the checks that would settle it unnecessary (2026-12-28), so
+  they did not run. A2 below shows the same thing as A1 without relying on the edit.
+- **No stage follows the edit.** Each stage's follow rate equals its chance line, and where its probe named the true
+  top card the swap moved it at most 0.7% of the time. The registered rule says "partial" at every stage of both
+  networks, since the follow rates fall between 10% and 50%, but that is the chance line, not a partial reading.
+
+  | Stage | Follow rate | Chance line | Follow rate where right | Unedited accuracy | Scaled change, median |
+  |---|---|---|---|---|---|
+  | `small_v2_mem`, direct route | 18.9% [16.2, 21.9] | 18.7% [16.0, 21.7] | 0.66% [0.21, 1.25] | 28.3% | 0.17 |
+  | `mine` | 20.4% [17.8, 23.0] | 20.4% [17.8, 23.0] | 0% [0, 0] | 30.1% | 0.046 |
+  | `theirs` | 20.8% [18.2, 23.4] | 20.8% [18.2, 23.5] | 0% [0, 0] | 29.9% | 0.048 |
+  | trunk output | 19.8% [17.0, 22.5] | 19.8% [17.0, 22.5] | 0% [0, 0] | 29.6% | 0.015 |
+  | GRU output | 22.4% [19.7, 25.3] | 22.4% [19.7, 25.3] | 0.06% [0, 0.16] | 27.8% | 0.0018 |
+  | `small_v2_mem_b`, direct route | 20.5% [17.8, 23.5] | 20.6% [17.8, 23.6] | 0.03% [0, 0.09] | 28.4% | 0.21 |
+  | `mine` | 20.6% [18.0, 23.2] | 20.6% [18.0, 23.2] | 0.03% [0, 0.09] | 28.7% | 0.035 |
+  | `theirs` | 20.0% [17.4, 22.8] | 19.9% [17.4, 22.7] | 0.25% [0, 0.62] | 29.9% | 0.043 |
+  | trunk output | 19.4% [16.8, 22.0] | 19.4% [16.8, 21.9] | 0.06% [0, 0.15] | 30.0% | 0.013 |
+  | GRU output | 21.4% [18.6, 24.2] | 21.4% [18.6, 24.2] | 0% [0, 0] | 30.1% | 0.0020 |
+
+  The scaled change is the edit's change at that stage over the stage's typical change from one decision to the next.
+  The direct route moves the most and the GRU output almost not at all.
+- **The decision barely moves.** The greedy action changed at 0.017% [0, 0.043] and 0.042% [0.008, 0.082] of the
+  decisions; the KL between the two distributions was 2.3e-7 [1.9e-7, 2.8e-7] and 2.3e-6 [1.7e-6, 2.9e-6]; the value
+  changed by 0.00041 [0.00038, 0.00043] and 0.00099 [0.00091, 0.00108].
+
+**Test A2: probes at every stage.** The test games; the direct route exists in the memory networks only. The trunk and
+GRU outputs are the probe's own figures, under "what is already known". The board pools' intervals are in `a2.json`.
+
+| Fact | Direct route: `small_v2_mem`, `small_v2_mem_b` | `mine`: memory runs / baselines | `theirs`: memory runs / baselines |
+|---|---|---|---|
+| T2, top card (accuracy) | 28.8% [26.8, 30.8], 29.2% [27.1, 31.2] | 30.3%, 29.5% / 29.7%, 30.2% | 28.8%, 29.4% / 29.5%, 29.9% |
+| T3, opponent's casts (mean AUROC) | 0.850 [0.848, 0.853], 0.861 [0.859, 0.863] | 0.871, 0.877 / 0.882, 0.877 | 0.930, 0.931 / 0.933, 0.934 |
+| T1, still in hand (pooled AUROC) | 0.838 [0.832, 0.844], 0.838 [0.832, 0.844] | 0.844, 0.845 / 0.854, 0.852 | 0.890, 0.891 / 0.891, 0.893 |
+
+- **The reader holds nothing the board doesn't.** On T2 the direct route reaches 29%, the level of the baselines,
+  which have no record at all. On T3 it reaches 0.85 to 0.86, where B's fresh reader reaches 0.9997.
+- **The memory runs' board pools are no better than the baselines', and slightly worse in `mine`.** Memory runs minus
+  baselines, each the mean of its two networks:
+  - `mine`: T1 -0.0087 [-0.0115, -0.0060], T2 -0.06 points [-0.88, +0.71], T3 -0.0064 [-0.0076, -0.0052];
+  - `theirs`: T1 -0.0011 [-0.0027, +0.0005], T2 -0.59 points [-1.38, +0.15], T3 -0.0029 [-0.0037, -0.0022].
+- `theirs` holds T3 at 0.93 in all four networks, from the board: the baselines reach it without a record.
+
+**What it means for the next work.** A fresh reader of this design learns the facts from supervision; win/loss reward
+over 50k games per deck taught the arm's reader none of them. That is the case for a direct training signal on the
+reader (`../ROADMAP.md`'s auxiliary-targets item). Test C, still to be designed for the next batch, says whether an
+interpreted record would raise SS at all.
 
 ## The data: the probe's games, replayed (owner, 2026-12-27)
 
