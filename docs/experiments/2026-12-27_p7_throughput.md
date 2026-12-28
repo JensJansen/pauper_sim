@@ -356,9 +356,9 @@ it fails, question 8, about 2 hours more).
   test sits in `test_features.py`, on the encoder sweep's path, and fails by design, so before this every encoder
   mutation would have counted as caught. With it left out, the encoder sweep's baseline still fails, for a reason that predates
   P7: the sweep's smaller corpus (`ENV`'s five decks, set 2026-11-12 with the coverage gate) no longer reaches
-  `revealed_kept`, so `test_l1_oracle.py`'s coverage gate fails on the unmutated code. Left for the owner (a deck to
-  add to the sweep's corpus); step 4's planted bugs were caught by named tests in `test_features.py`, which run
-  before that gate.
+  `revealed_kept`, so `test_l1_oracle.py`'s coverage gate fails on the unmutated code. The owner disabled that gate
+  under the sweep's corpus on 2026-12-27, a known deviation of the harness to revisit (`ROADMAP.md`, Not
+  scheduled); step 4's planted bugs were caught by named tests in `test_features.py`, which run before that gate.
 - Its gain alone was measured with step 5 (below).
 
 **Step 5 results (2026-12-27).** Calibration on fresh leagues of the v2 recipe (`archive/p7_calib/`, gitignored), 20
@@ -398,7 +398,8 @@ flight, `bat` with 8 (`archive/p7_ab/`, gitignored: `ab.py`, the logs, `results.
   (dmir_terror's first round, 182 against 110 transitions per game). By deck, episode lengths are 0.92, 0.77, 1.03
   and 0.97. Elves' gap opened during training (about 0.87 in the first 16 iterations, about 0.65 in the last 20) and
   goes with its mirror score: bat's elves learned a different, weaker line. G4 and G5 are the proof of equivalence;
-  this pair was a smoke test.
+  this pair was a smoke test. The owner, 2026-12-27: resolved; the per-deck gaps are randomness this early in
+  training, and the pooled score near 50% is what matters.
 - **Extrapolated:** 10 times this run's iterations at its average pace is a 50k-games-per-deck run in about 4.8 h,
   against 8.75 h for `small_v2` (6 workers, one game at a time).
 

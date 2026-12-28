@@ -116,6 +116,10 @@ Deferred by the owner, or with nothing measured pointing at them yet:
 - **A fixed mulligan rule in early training**, to cut outcome noise (TP 2.2, step 3). Owner, 2026-12-24: to be
   tested, later on.
 - **Stopping detectors:** a continue-versus-stop gate, and a stagnation rule (the rule was deferred by the owner).
+- **The encoder sweep's coverage gate** (owner, 2026-12-27: a known deviation of the test harness, disabled, to
+  revisit). The mutation sweep's 5-deck corpus never reaches `revealed_kept` (only Ponder sets it there, by luck), so
+  `test_l1_oracle.py`'s coverage gate is skipped under that corpus; the full suite still runs it. Fix: more sweep
+  games for `mono_blue_terror`, or a scripted mid-Ponder frame.
 - **Owner's wishlist, not yet designed:** sideboarding managed by the agent; a protocol for dropping a new deck into a
   trained league; a harness for playing against the agents.
 

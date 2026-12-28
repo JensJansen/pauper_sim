@@ -2,8 +2,10 @@
 state by encoder_corpus.oracle_tokens / oracle_scalar (a separate statement of the spec) and must agree exactly.
 Comparison is as a MULTISET -- token order carries no meaning -- so a missing, extra or wrong token is all caught."""
 import collections
+import os
 
 import numpy as np
+import pytest
 
 from support import corpus as ec
 from rl.model import features as F
@@ -58,6 +60,16 @@ def test_the_row_memo_changes_no_token(frames):
 
 # ---- coverage gate: the corpus must actually contain what the checks above claim to cover ------------------------------
 
+# KNOWN DEVIATION, test harness (not game rules, so no D-id): disabled by the owner on 2026-12-27, to revisit later
+# (ROADMAP.md, Not scheduled). Under the mutation sweep's 5-deck corpus (tests/component/encoder/mutations.py, ENV:
+# one random-network game per pairing) no frame sets revealed_kept: among those decks only mono_blue_terror's Ponder
+# can set it (the pool's one scry is scry 1, which never shows a kept card), and whether a mid-Ponder decision is
+# captured is luck that the games stopped having before P7. So this gate fails on unmutated code, and with the
+# sweep's -x every mutation that gets past the earlier files counts as caught. It is skipped under that corpus only;
+# the full corpus reaches revealed_kept, and the full suite still runs it. Fixes: more sweep games for
+# mono_blue_terror, or a scripted mid-Ponder frame.
+@pytest.mark.skipif(bool(os.environ.get("ENCODER_CORPUS_DECKS")),
+                    reason="known deviation (2026-12-27): the sweep's corpus never reaches revealed_kept")
 def test_corpus_exercises_every_zone_and_the_interesting_columns(frames):
     seen = collections.Counter()
     for f in frames:

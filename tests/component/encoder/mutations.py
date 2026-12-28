@@ -9,7 +9,8 @@ Each entry: (file under src/, exact old text -- must occur exactly once --, repl
 COMPONENT = "encoder"
 
 # Ordered fast-first; the encoder files stay together. Run with a smaller corpus and no disk cache (the cache is keyed
-# to the real source, which a mutated scratch copy would not match).
+# to the real source, which a mutated scratch copy would not match). That corpus never reaches revealed_kept, so
+# test_l1_oracle's coverage gate is skipped under it (a known deviation of the harness, owner 2026-12-27).
 ENC = "tests/component/encoder"
 TEST_PATHS = [f"{ENC}/test_l{n}_{name}.py" for n, name in (
     (3, "static_and_vocab"), (4, "encoder_math"), (5, "sensitivity"), (6, "identifiability"), (10, "golden"),
