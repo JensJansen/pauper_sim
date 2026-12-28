@@ -72,9 +72,9 @@ is void (the phase input, the action table and the encoder all changed); the old
 another agent's job), and test C's six runs start after that (`experiments/2026-12-28_injected_facts.md`, Between the
 batch and the launch).
 
-- **The webapp's replay** (`src/webapp/replay_engine.py`, untracked, on the owner's publish hold) clears combat flags
-  on every phase change but declare blockers; the new beginning of combat, first-strike damage and end of combat steps
-  aren't handled there.
+- **The policy-movement probe suite** (`data/probe_states/small_league/`) no longer loads: the batch changed all four
+  decks' action tables, so `evaluation.probe.load_probe` refuses every file (checked 2026-12-28). Until it is
+  recorded again (a throwaway league, `small_probe_seed.json`), no run's policy movement can be read.
 
 ## Not scheduled
 

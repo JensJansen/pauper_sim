@@ -260,7 +260,11 @@ Results on the final trees (engine 90d6358):
 
 Follow-ups, none blocking:
 
-- The webapp's replay (`src/webapp/replay_engine.py`, untracked, on the owner's publish hold) doesn't handle the new
-  beginning of combat, first-strike damage and end of combat steps (the ROADMAP's batch section).
+- The webapp: done 2026-12-28 (pauper-sim-replay `e29818e`, owner's go-ahead). The replay viewer knows the new
+  combat steps and keeps creatures in combat until the end of combat step is over; the Methodology page matches
+  engine `90d6358`; every void agent's replays and stats are deleted.
+- The policy-movement probe suite (`data/probe_states/small_league/`) no longer loads: the batch changed all four
+  decks' action tables, so `load_probe` refuses every file. Until it is recorded again, no run's policy movement
+  can be read.
 - `test_l9_probes` is close to its floor: on seed 0 "my hand size" reads 0.899 held-out R^2 against a 0.9 floor; the
   other seeds pass (0.93 and up). Not a regression of the batch; a seed or floor change is the owner's call.
