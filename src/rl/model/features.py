@@ -266,13 +266,15 @@ def cached_static_card_features(name, vocab):
 # is this function's per-instance half.
 # ---------------------------------------------------------------------------
 
-# "revealed": cards a pending resolution is currently holding -- looked at by
-# the deciding player but sitting in no tokenized zone while the decision runs
-# (begin_scry_surveil parks them in pending["remaining"]; begin_tuck_to_library
-# holds the bounced card in pending["tuck_card"]; Delver of Secrets' top card
-# stays in the library, which is never tokenized, and begin_may_reveal points
-# at it in pending["revealed_card"]). Tokenized for the deciding seat only
-# (build_token_set's active_idx gate).
+# "revealed": cards a pending resolution is currently holding -- looked at or
+# revealed by the deciding player but sitting in no tokenized zone while the
+# decision runs (begin_scry_surveil parks them in pending["remaining"];
+# begin_tuck_to_library holds the bounced card in pending["tuck_card"]; Delver
+# of Secrets' top card stays in the library, which is never tokenized, and
+# begin_may_reveal points at it in pending["revealed_card"]; Lead the
+# Stampede, Ancient Stirrings, Malevolent Rumble and the Undercity's Throne
+# hold every card they look at or reveal, picked or not). Tokenized for the
+# deciding seat only (build_token_set's active_idx gate).
 ZONES = ("battlefield", "graveyard", "stack", "exile", "hand", "revealed")
 # Counter kinds any card in the pool can put on a permanent. Hand-listed
 # (counters are set by card code, not scannable). _counter_features carries a
@@ -672,23 +674,30 @@ def build_token_set(state, my_seat_idx, vocab, include_rows=True, hand_cost_redu
     # observation shows none of this.
     pending = state.pending_resolution
     if pending is not None and state.active_idx == my_seat_idx:
-        # (cards, focus, kept, disposed) per pending kind. ponder has no focus
-        # since it places by name, any remaining card.
+        # (cards, focus, kept, disposed) per pending kind: every card the pick shows its decider, picked or not (owner,
+        # 2026-12-28). A walk (scry, surveil, Lead the Stampede's keep/bottom) focuses its front card and marks each
+        # card it has passed kept or disposed. An ordering (ponder, and the bottoms of Lead the Stampede and Ancient
+        # Stirrings) has no focus, since it places by name, any remaining card; the cards already placed are marked
+        # kept. A card a pick has put into the hand is a hand token by then (D-89), so it is not repeated here.
         groups = ()
-        if pending["kind"] in ("scry", "surveil"):
+        kind = pending["kind"]
+        if kind in ("scry", "surveil") or (kind == "select_to_hand" and pending["remaining"]):
             remaining = pending["remaining"]
             groups = ((remaining[:1], True, False, False), (remaining[1:], False, False, False),
                       (pending["kept"], False, True, False), (pending["disposed"], False, False, True))
-        elif pending["kind"] == "ponder":
-            groups = ((pending["remaining"], False, False, False), (pending["ordered"] or (), False, True, False))
-        elif pending["kind"] == "tuck_position":
+        elif kind == "select_to_hand":  # ordering the bottom: disposed holds the cards still to place
+            groups = ((pending["disposed"], False, False, False), (pending["ordered"] or (), False, True, False))
+        elif kind in ("ponder", "ancient_stirrings"):
+            groups = ((pending["remaining" if kind == "ponder" else "revealed"], False, False, False),
+                      (pending["ordered"] or (), False, True, False))
+        elif kind in ("malevolent_rumble", "throne_reveal"):  # one pick among every revealed card
+            groups = ((pending["revealed"], False, False, False),)
+        elif kind == "tuck_position":
             groups = (((pending["tuck_card"],), True, False, False),)
-        elif pending["kind"] == "may_reveal":  # Delver of Secrets: the top card its controller just looked at
+        elif kind == "may_reveal":  # Delver of Secrets: the top card its controller just looked at
             groups = (((pending["revealed_card"],), True, False, False),)
-        # UNAUTHORIZED DEVIATION (D-72): Lead the Stampede's select_to_hand holds the five cards its caster looks at,
-        # but no group here tokenizes them, so the agent picks Keep/Bottom without seeing them (it can tell only that
-        # Keep is legal, i.e. that the card is a creature) -- recorded 2026-12-24. The fix changes what trained elves
-        # agents see, so it waits until between experiments (engine/tests/oracle/REPORT.md).
+        # AUTHORIZED SIMPLIFICATION (D-98): a library search (search_fetch) shows the searcher only the names it can
+        # pick, its "Choose: X" rows, not the whole library it looks at (701.23a) -- approved by the owner 2026-12-28.
         for cards, focus, kept, disposed in groups:
             for card_def in cards:
                 # identity=None: interned library CardDefs, and the actions

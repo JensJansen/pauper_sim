@@ -22,11 +22,13 @@ Where things stand. Update it when any of these change.
   engine, before the deviation batch: the facts arm (`small_c_facts`, `small_c_facts_b`) is handed three of the
   record's facts, and two new baselines (`small_c`, `small_c_b`) and two memory runs (`small_c_mem`, `small_c_mem_b`)
   are trained beside it, all at 12 workers with 8 games in flight, then all six compared each against each (owner,
-  2026-12-28). They wait for the deviation batch, so all six play the fixed engine. Its code is not committed
-  (owner: nothing for now), so the runs' manifests will record a dirty tree.
-- **Next:** the deviation batch, which the owner is resolving now (`ROADMAP.md`). Then test C's six runs, after the
-  steps the plan lists between the batch and the launch. Later, with the owner, which parts of the tests' code to
-  keep (nothing of it is committed yet). The memory arm's write-up, the behavior probes on the leagues and the
+  2026-12-28). They wait for the deviation batch, so all six play the fixed engine. Its code, and tests A and B's,
+  is committed only on the side branch `injected-facts` (8ecdb02, owner 2026-12-28), off `main`; the batch's
+  branches build on it.
+- **Next:** the deviation batch, under way since 2026-12-28 (`ROADMAP.md`;
+  `experiments/2026-12-28_deviation_batch.md`). Then test C's six runs, after the steps the plan lists between the
+  batch and the launch. Later, with the owner, which parts of the tests' code to keep (on `injected-facts` only, not
+  yet on `main`). The memory arm's write-up, the behavior probes on the leagues and the
   auxiliary targets' design wait.
 - **Running:** nothing. Test C's queue (`logs/facts_2026-12-28/queue.sh`, `queue.log`) was stopped by the owner
   on 2026-12-28 at 11:52. `small_c_facts` had passed its health gate (KL 0.0076, explained variance 0.743, no NaN

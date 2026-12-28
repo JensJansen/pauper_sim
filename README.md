@@ -298,10 +298,11 @@ What stays specific to this repo:
 
   A `revealed` pseudo-zone carries cards a pending decision lets its player
   see but no tokenized zone shows (a scry's revealed cards, a Deem Inferior
-  tuck, the top card Delver of Secrets looked at), tokenized only for the
-  deciding seat. Lead the Stampede's five cards are not, yet: D-72, an
-  unauthorized deviation (a memory network's record shows them, as a look
-  event).
+  tuck, the top card Delver of Secrets looked at, and every card Lead the
+  Stampede, Ancient Stirrings, Malevolent Rumble or the Undercity's Throne
+  looks at or reveals, picked or not: D-72, fixed 2026-12-28), tokenized only
+  for the deciding seat. A library search shows only the names it can pick
+  (D-98, authorized by the owner).
 
   A GRU carries information across turns instead of a persisted "known"
   zone — the agent observes a card leaving its own tokenized hand one event

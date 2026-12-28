@@ -169,12 +169,20 @@ def oracle_tokens(state, seat, vocab):
         add(e["card_def"].name, "stack", e["controller"] == seat, tm=tm, tt=tt, obj=e)
     if pend is not None and state.active_idx == seat:
         groups = ()
-        if pend["kind"] in ("scry", "surveil"):
+        k = pend["kind"]
+        walking = k in ("scry", "surveil") or (k == "select_to_hand" and pend["remaining"])
+        if walking:  # a card-by-card walk: the front card is the focus, the passed ones kept or disposed
             rem = pend["remaining"]
             groups = ((rem[:1], {"focus": True}), (rem[1:], {}), (pend["kept"], {"kept": True}),
                       (pend["disposed"], {"disposed": True}))
-        elif pend["kind"] == "ponder":
+        elif k == "ponder":
             groups = ((pend["remaining"], {}), (pend["ordered"] or (), {"kept": True}))
+        elif k == "select_to_hand":  # Lead the Stampede ordering its bottom; the kept cards are in hand by now (D-89)
+            groups = ((pend["disposed"], {}), (pend["ordered"] or (), {"kept": True}))
+        elif k == "ancient_stirrings":  # its pick, then the bottom's order; the picked card is in hand by then
+            groups = ((pend["revealed"], {}), (pend["ordered"] or (), {"kept": True}))
+        elif k in ("malevolent_rumble", "throne_reveal"):  # one pick among all the revealed cards
+            groups = ((pend["revealed"], {}),)
         elif pend["kind"] == "tuck_position":
             groups = (((pend["tuck_card"],), {"focus": True}),)
         elif pend["kind"] == "may_reveal":  # Delver of Secrets' looked-at top card
@@ -478,8 +486,8 @@ KEEP_PROB = {"pay_cost": 0.2, None: 0.5}
 # Decisions made while a library is being searched, looked at or put into (a looked-at card held in the pending, a
 # Delver's top card still in its library, a tuck's position): every one kept gets the metamorphic checks, not every
 # metamorphic_every-th, so each kind's hidden-information check runs on all of its frames.
-LIBRARY_KINDS = ("ancient_stirrings", "may_reveal", "ponder", "put_on_top", "scry", "search_fetch", "select_to_hand",
-                 "surveil", "tuck_position")
+LIBRARY_KINDS = ("ancient_stirrings", "malevolent_rumble", "may_reveal", "ponder", "put_on_top", "scry", "search_fetch",
+                 "select_to_hand", "surveil", "tuck_position")  # not throne_reveal: the Undercity's fifth room, too rare
 FORCED_KEEP_PROB = 0.2
 FRAMES_PER_GAME = 160
 

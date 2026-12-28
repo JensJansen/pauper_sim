@@ -199,8 +199,8 @@ Once the owner's deviation fixes are in `engine/` and its pointer is bumped here
   memory run about 8.8 h, if it keeps the 1.29 times the memory arm's gate measured. So about 43 h of training, about
   two days, plus the readouts.
 - **While a run trains,** nothing the runs import changes in the main checkout ([main checkout, not worktrees]). The
-  record tests' files are uncommitted and none of them is imported by training, but the runs' manifests will say the
-  tree was dirty.
+  record tests' files are committed only on the side branch `injected-facts`, and none of them is imported by
+  training.
 
 ## Implementation, file by file
 
@@ -647,7 +647,9 @@ After the results: this document's Results, a LEDGER line, ROADMAP item 2 closed
 3. **The order:** the facts arm's gated first part first, then the three others. Accepted. (Superseded by answer 5:
    six runs, after the batch; the order is in Runs, gates and time.)
 4. **Committing:** nothing of C is committed for now; what stays and what goes is decided later (owner). The runs'
-   manifests therefore record a tree with uncommitted changes and no commit that holds C's code.
+   manifests therefore record a tree with uncommitted changes and no commit that holds C's code. (Superseded on
+   2026-12-28: the owner had all of it committed, off `main`, on the side branch `injected-facts`, 8ecdb02, which the
+   deviation batch builds on; what stays and what goes is still decided later.)
    - **During the experiment, the facts arm must stay in the tree:** training imports it, and so do the evaluation
      and the readouts. A facts checkpoint can't load without it.
    - **After the results, its fate follows them.**

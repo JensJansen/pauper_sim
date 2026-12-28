@@ -8,6 +8,7 @@ import pytest
 
 import game
 from game.catalog.blue_cards import cast_thought_scour
+from game.catalog.green_cards import begin_malevolent_rumble
 from game.state import CardInstance, GameState, Permanent, PlayerState
 from rl.model.card_behavior import BEHAVIOR_FEATURE_DIM
 from rl.model.features import (
@@ -536,12 +537,11 @@ def test_a_delver_agent_can_see_the_card_it_may_reveal():
     assert build_token_set(state, 1, vocab) == [], "the opponent sees nothing"
 
 
-@pytest.mark.deviation("D-72")
 def test_lead_the_stampede_shows_its_caster_the_cards():
-    """D-72, an unauthorized deviation (engine/tests/oracle/REPORT.md): Lead the Stampede's caster looks at the top
-    five cards, which begin_select_to_hand parks in pending["remaining"], off every zone, and its Keep/Bottom rows
-    name no card. A player sees every card they look at, so the "revealed" zone should tokenize them for the caster,
-    as it does a scry's. Fails by design until it does."""
+    """Lead the Stampede's caster looks at the top five cards, which begin_select_to_hand parks in
+    pending["remaining"], off every zone, and its Keep/Bottom rows name no card. A player sees every card they look at,
+    so the "revealed" zone tokenizes them for the caster, as it does a scry's. D-72, fixed in the deviation batch
+    (owner, 2026-12-28)."""
     decklist = game.parse_decklist_file("../data/elves.txt")
     vocab = CardVocab([decklist])
     seat0, seat1 = PlayerState(on_the_play=True), PlayerState(on_the_play=False)
@@ -556,8 +556,85 @@ def test_lead_the_stampede_shows_its_caster_the_cards():
         for idx, row, _ident in build_token_set(state, 0, vocab)
         if ZONES[[row[zone_start + i] for i in range(len(ZONES))].index(1.0)] == "revealed"
     )
-    assert seen == sorted(looked_at), f"D-72: the caster must see the five cards it looks at, got {seen}"
+    assert seen == sorted(looked_at), f"the caster must see the five cards it looks at, got {seen}"
     assert build_token_set(state, 1, vocab) == [], "the opponent sees none of them"
+
+
+def _revealed_tokens(state, seat, vocab):
+    """(name, focus, kept, disposed) of each "revealed"-zone token of `seat`'s token set, sorted."""
+    zone_start = STATIC_FEATURE_DIM + DYNAMIC_FEATURE_DIM - len(ZONES) - 1
+    focus = -SLOTS_AFTER_TARGETING  # then revealed_kept, revealed_disposed
+    out = []
+    for idx, row, _ident in build_token_set(state, seat, vocab):
+        if ZONES[[row[zone_start + i] for i in range(len(ZONES))].index(1.0)] == "revealed":
+            name = next(n for n, i in vocab.name_to_index.items() if i == idx)
+            out.append((name, row[focus] == 1.0, row[focus + 1] == 1.0, row[focus + 2] == 1.0))
+    return sorted(out)
+
+
+def _elves_state(library):
+    decklist = game.parse_decklist_file("../data/elves.txt")
+    vocab = CardVocab([decklist])
+    seat0, seat1 = PlayerState(on_the_play=True), PlayerState(on_the_play=False)
+    state = GameState(on_the_play=True, players=[seat0, seat1])
+    seat0.library = [game.CARD_DEFS[n] for n in library]
+    return state, vocab
+
+
+def test_lead_the_stampede_marks_kept_and_bottomed_cards_and_drops_the_kept_ones_while_ordering():
+    """During the walk the front card is the focus and each passed card is kept or disposed; once the walk ends the
+    kept cards are in the hand (D-89), and the bottom's ordering shows the cards still to place, then those placed."""
+    state, vocab = _elves_state(["Llanowar Elves", "Forest", "Priest of Titania", "Winding Way", "Quirion Ranger"])
+    game.begin_select_to_hand(state, 5, lambda c: c.card_type == game.CardType.CREATURE, lambda s: None)
+    game.execute_select_to_hand_option(state, "keep")  # Llanowar Elves
+    game.execute_select_to_hand_option(state, "bottom")  # Forest
+    assert _revealed_tokens(state, 0, vocab) == sorted([
+        ("Llanowar Elves", False, True, False), ("Forest", False, False, True), ("Priest of Titania", True, False, False),
+        ("Winding Way", False, False, False), ("Quirion Ranger", False, False, False)])
+    for option in ("bottom", "bottom", "bottom"):  # Priest, Winding Way, Quirion Ranger
+        game.execute_select_to_hand_option(state, option)
+    assert [c.name for c in state.hand] == ["Llanowar Elves"]
+    assert _revealed_tokens(state, 0, vocab) == sorted(
+        (n, False, False, False) for n in ("Forest", "Priest of Titania", "Winding Way", "Quirion Ranger"))
+    game.execute_select_to_hand_option(state, "Winding Way")
+    assert ("Winding Way", False, True, False) in _revealed_tokens(state, 0, vocab)
+
+
+@pytest.mark.parametrize("begin, kind, n", [
+    (lambda st, cards: game.begin_ancient_stirrings(st, cards, lambda s, c: None), "ancient_stirrings", 5),
+    (lambda st, cards: begin_malevolent_rumble(st, cards, lambda s, c: None), "malevolent_rumble", 4),
+])
+def test_a_pick_shows_its_decider_every_card_it_looks_at_not_only_the_eligible(begin, kind, n):
+    """Ancient Stirrings and Malevolent Rumble name only the eligible cards in their "Choose: X" rows; the decider
+    sees all of them (owner, 2026-12-28, D-72's siblings)."""
+    names = ["Llanowar Elves", "Forest", "Priest of Titania", "Winding Way", "Quirion Ranger"][:n]
+    state, vocab = _elves_state(names)
+    cards = list(state.library)
+    del state.library[:]
+    begin(state, cards)
+    assert state.pending_resolution["kind"] == kind
+    assert [t[0] for t in _revealed_tokens(state, 0, vocab)] == sorted(names)
+    assert build_token_set(state, 1, vocab) == [], "the opponent's observation holds none of them"
+
+
+def test_the_throne_shows_its_venturer_all_ten_revealed_cards():
+    """The Undercity's Throne reveals the top ten; its "Choose: X" rows name only the creatures (D-72's siblings)."""
+    from game.effects.undercity import begin_throne_reveal
+    names = ["Llanowar Elves", "Forest", "Priest of Titania", "Winding Way", "Quirion Ranger"] * 2
+    state, vocab = _elves_state(names + ["Forest"])
+    begin_throne_reveal(state, 10, lambda s, c: None)
+    assert [t[0] for t in _revealed_tokens(state, 0, vocab)] == sorted(names)
+
+
+@pytest.mark.deviation("D-98")
+def test_a_library_search_shows_the_searcher_the_library():
+    """D-98, authorized (engine/tests/oracle/REPORT.md): "To search for a card in a zone, look at all cards in that
+    zone" (701.23a), so the searcher should see the whole library; the agent sees only the names it can pick (owner,
+    2026-12-28). Fails by design."""
+    names = ["Llanowar Elves", "Forest", "Priest of Titania", "Winding Way", "Quirion Ranger"]
+    state, vocab = _elves_state(names)
+    game.begin_search_fetch(state, lambda c: c.name == "Forest", lambda s, chosen: None)
+    assert [t[0] for t in _revealed_tokens(state, 0, vocab)] == sorted(names), "D-98: the searcher sees the library"
 
 
 def _targeted_bits(tokens, identity):

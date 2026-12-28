@@ -96,7 +96,7 @@
   ],
   "encoder.input_proj.weight": [
    64,
-   416
+   417
   ],
   "encoder.mine_pool.in_proj_bias": [
    192
@@ -187,7 +187,7 @@
   ],
   "prev_pointer_proj.weight": [
    32,
-   416
+   417
   ],
   "trunk_layers.0.bias": [
    128
@@ -204,7 +204,7 @@
    128
   ]
  },
- "deck_net_params": 370341,
+ "deck_net_params": 370437,
  "live_checkpoint_keys": [
   "net",
   "optimizer"
