@@ -62,6 +62,8 @@ MUTATIONS = [
     ("rl/model/features.py", 'is_attached = 1.0 if permanent.flags.get("enchanting") is not None else 0.0',
      'is_attached = 1.0 if permanent.flags.get("enchanting") is None else 0.0', "is-attached flag inverted"),
     ("rl/model/features.py", "row.append(cost_reduction_delta)", "row.append(0.0)", "hand cost reduction dropped"),
+    ("rl/model/features.py", "            if permanent is pending[\"attacker\"]:", "            if permanent is not pending[\"attacker\"]:",
+     "the points left to divide shown on the blockers, not the attacker"),
     ("rl/model/features.py", "untapped = 0.0 if permanent.tapped else 1.0", "untapped = 1.0", "untapped flag stuck on"),
     ("rl/decision/agent.py", "out.append(min(max(me.life_total, 0), LIFE_CAP) / LIFE_CAP)", "out.append(min(max(other.life_total, 0), LIFE_CAP) / LIFE_CAP)",
      "my life total replaced by the opponent's"),

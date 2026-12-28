@@ -345,8 +345,10 @@ Contaminated Aquifer/Ice Tunnel) — pinned in
 `tests/component/encoder/test_l3_static_and_vocab.py`.
 
 Dynamic half: `cost_reduction_delta` (own-hand only), tapped, effective
-P/T, combat commitments, Aura count/attached flag, per-kind counters,
-whether currently targeted by anything on the stack, zone, mine/theirs, and
+P/T, combat commitments, Aura count/attached flag, the division of combat
+damage being made (points on each blocker, points left on the attacker),
+per-kind counters, whether currently targeted by anything on the stack,
+zone, mine/theirs, and
 two **copy counts** (how many identical cards, and how many identical-state
 cards, the observation holds — see *Counting* below), and **link slots** that
 pair tokens up: an Aura with its host, a spell on the stack with its target,

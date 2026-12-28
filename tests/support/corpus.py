@@ -57,7 +57,8 @@ DYN_COLUMNS = (
     + [f"link_src[{i}]" for i in range(12)] + [f"link_dst[{i}]" for i in range(12)]
     + ["targets_player_mine", "targets_player_theirs"]
     + ["untapped", "tapped", "eff_power", "eff_toughness", "blocked_attacker", "committed_blocker",
-     "attacking", "summoning_sick", "auras_attached", "is_attached", "targeted_by_mine", "targeted_by_theirs",
+     "attacking", "summoning_sick", "auras_attached", "is_attached", "damage_assigned", "damage_to_assign",
+     "targeted_by_mine", "targeted_by_theirs",
      "revealed_focus", "revealed_kept", "revealed_disposed"]
     + [f"counter[{k}]" for k in COUNTER_KINDS] + ["counter[other]"]
     + [f"zone[{z}]" for z in ZONE_ORDER] + ["side_mine"]
@@ -118,6 +119,10 @@ def _oracle_row(state, seat, vocab, name, zone, is_mine, perm=None, owner=None, 
         dyn["summoning_sick"] = float(perm.summoning_sick)
         dyn["auras_attached"] = min(auras, AURA_CAP) / AURA_CAP
         dyn["is_attached"] = float(perm.flags.get("enchanting") is not None)
+        pend = state.pending_resolution
+        if pend is not None and pend["kind"] == "assign_combat_damage":  # the division in progress (510.1c)
+            dyn["damage_assigned"] = min(sum(n for b, n in pend["amounts"].items() if b is perm), PT_CAP) / PT_CAP
+            dyn["damage_to_assign"] = min(pend["remaining"], PT_CAP) / PT_CAP if pend["attacker"] is perm else 0.0
         other = False
         for k, n in perm.counters.items():
             if k in COUNTER_KINDS:

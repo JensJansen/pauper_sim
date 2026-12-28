@@ -50,7 +50,8 @@ def test_binary_columns_are_binary(frames):
 def test_battlefield_state_is_only_set_on_battlefield_tokens(frames):
     """untapped/tapped/power/toughness/combat flags/counters belong to permanents; every other zone reads zero."""
     names = (["untapped", "tapped", "eff_power", "eff_toughness", "blocked_attacker", "committed_blocker", "attacking",
-              "summoning_sick", "auras_attached", "is_attached"] + [f"counter[{k}]" for k in ec.COUNTER_KINDS]
+              "summoning_sick", "auras_attached", "is_attached", "damage_assigned", "damage_to_assign"]
+             + [f"counter[{k}]" for k in ec.COUNTER_KINDS]
              + ["counter[other]"])
     perm_cols = [ec.COL[c] for c in names]
     bf = ec.COL["zone[battlefield]"]

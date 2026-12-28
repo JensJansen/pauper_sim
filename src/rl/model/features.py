@@ -289,7 +289,7 @@ AURA_COUNT_CAP = 3
 # identical cards the observation holds -- see MULTIPLICITY below), untapped, tapped,
 # effective_power, effective_toughness, blocked_as_attacker,
 # committed_as_blocker, is_attacking, summoning_sick, auras_attached,
-# is_attached, targeted_by_mine, targeted_by_theirs, three "revealed"
+# is_attached, damage_assigned, damage_to_assign, targeted_by_mine, targeted_by_theirs, three "revealed"
 # disposition bits (decision_focus / revealed_kept / revealed_disposed),
 # counters (len(COUNTER_VOCAB) + 1 catch-all), zone one-hot, side flag --
 # see _token_row for what each slot means.
@@ -322,7 +322,7 @@ MULTIPLICITY_START = STATIC_FEATURE_DIM + HAND_FEATURE_DIM  # first copy-count c
 LINK_SLOTS = 12
 LINK_FEATURE_DIM = 2 * LINK_SLOTS + 2
 LINK_START = MULTIPLICITY_START + MULTIPLICITY_FEATURE_DIM  # link_src[0..L), link_dst[0..L), targets_player x2
-DYNAMIC_FEATURE_DIM = (HAND_FEATURE_DIM + MULTIPLICITY_FEATURE_DIM + LINK_FEATURE_DIM + 12 + 3 + len(COUNTER_VOCAB)
+DYNAMIC_FEATURE_DIM = (HAND_FEATURE_DIM + MULTIPLICITY_FEATURE_DIM + LINK_FEATURE_DIM + 14 + 3 + len(COUNTER_VOCAB)
                        + 1 + len(ZONES) + 1)
 
 # Slot count AFTER the targeted_by_mine/targeted_by_theirs pair (revealed-
@@ -406,7 +406,7 @@ def _build_token_row(name, zone, is_mine, vocab, permanent, owner_idx, enchantin
     row += [0.0] * MULTIPLICITY_FEATURE_DIM  # filled by _fill_multiplicity once the whole token set exists
     row += [0.0] * LINK_FEATURE_DIM          # filled by _fill_links, likewise
     untapped = tapped = eff_power = eff_toughness = blocked_attacker = committed_blocker = 0.0
-    attacking = sick = auras_attached = is_attached = 0.0
+    attacking = sick = auras_attached = is_attached = damage_assigned = damage_to_assign = 0.0
     if permanent is not None:
         untapped = 0.0 if permanent.tapped else 1.0
         tapped = 1.0 if permanent.tapped else 0.0
@@ -434,8 +434,16 @@ def _build_token_row(name, zone, is_mine, vocab, permanent, owner_idx, enchantin
         # pointer edge if a card in this pool ever needs that distinction.
         auras_attached = min(len(enchanting_auras or ()), AURA_COUNT_CAP) / AURA_COUNT_CAP
         is_attached = 1.0 if permanent.flags.get("enchanting") is not None else 0.0
+        # The attacking player's division of a blocked attacker's combat damage, while it is being made (510.1c): the
+        # points on each blocker so far, and on the attacker the points it has left. The pointer mask does not show
+        # them: every blocker stays a legal pick until the last point.
+        pending = state.pending_resolution
+        if pending is not None and pending["kind"] == "assign_combat_damage":
+            damage_assigned = min(pending["amounts"].get(permanent, 0), PER_CREATURE_POWER_CAP) / PER_CREATURE_POWER_CAP
+            if permanent is pending["attacker"]:
+                damage_to_assign = min(pending["remaining"], PER_CREATURE_POWER_CAP) / PER_CREATURE_POWER_CAP
     row += [untapped, tapped, eff_power, eff_toughness, blocked_attacker, committed_blocker,
-            attacking, sick, auras_attached, is_attached]
+            attacking, sick, auras_attached, is_attached, damage_assigned, damage_to_assign]
     row += [1.0 if targeted_by_mine else 0.0, 1.0 if targeted_by_theirs else 0.0]
     row += [1.0 if decision_focus else 0.0, 1.0 if revealed_kept else 0.0, 1.0 if revealed_disposed else 0.0]
     row += _counter_features(permanent)
