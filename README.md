@@ -1008,9 +1008,8 @@ JSON file (wired only through `--matchup` mode) — the replay viewer's input.
   decking out. No separate termination heuristic. The game ends as soon as the effect
   that took a life total to 0 has finished (no further decision is asked of either
   player, no further stack item resolves — D-73, an owner-authorized simplification of the
-  real state-based-action timing). Combat damage is checked in parts, not once for the whole
-  simultaneous step: a lifelink blocker's gain from the same step can come after the defender
-  has lost (D-74, an unauthorized deviation, `engine/tests/oracle/REPORT.md`). If one effect takes both players to 0 it is a
+  real state-based-action timing). A combat damage step is one such effect: all of its damage
+  and lifelink gains are applied before the check (510.2). If one effect takes both players to 0 it is a
   **draw** (`winner` None, `drawn` True), which downstream is a no-winner game like a
   horizon timeout: reward -1 for each seat, excluded from PFSP outcomes and from
   `mulligan_audit`'s after-keep win rate, a tie (0.5) in the `evaluation` scores
