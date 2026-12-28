@@ -6,9 +6,14 @@ its result becomes a line in `LEDGER.md`. Citations such as R12 G5 are the docum
 ## Open work, in order
 
 1. **Memory: a public record of the whole game** (owner, 2026-12-24). Runs ended 2026-12-27: a fail. Strength score
-   (SS) = 48.7% [47.9, 49.5] and the record not credited. The arm doesn't read its record (item 2). Results still to
-   be written into `experiments/2026-12-24_memory_record.md`.
-2. **Teach the agent to read its record: auxiliary targets** (owner, 2026-12-24: the opponent's hand, the experiment
+   (SS) = 48.7% [47.9, 49.5] and the record not credited. The arm doesn't read its record (items 2 and 3). Results
+   still to be written into `experiments/2026-12-24_memory_record.md`.
+2. **Where the record fails: interpretation or use** (owner, 2026-12-27; the next work). Test A traces the record
+   through today's agents: an edit of the record (the seat's own top card after Brainstorm) followed to the decision,
+   and linear probes at the reader's outputs. Test B trains a fresh reader on the same facts, to show the record can
+   be read at all. Test C (use, with facts injected) runs in the next training batch. The plan, file by file, and the
+   owner's six answers: `experiments/2026-12-27_record_interpretation.md`.
+3. **Teach the agent to read its record: auxiliary targets** (owner, 2026-12-24: the opponent's hand, the experiment
    after the memory record; owner, 2026-12-27: widened to a training mechanism for reading the record). The true
    hand, and every other label below, is a training label only, never an input.
    - **Why.** The memory arm's record holds exact answers that the board doesn't, and the arm reads none of them. The
@@ -38,11 +43,11 @@ its result becomes a line in `LEDGER.md`. Citations such as R12 G5 are the docum
    - **Open with it.** A cheaper record reader, so the next runs cost less. For example: only the record query reads
      the record, not every card token; a shorter window; fewer kinds. And whether the GRU earns its place (Not
      scheduled, drop the GRU).
-3. **P5, explicit decision context.** Add a one-hot of the pending decision's kind to the scalars, and a token flag for
+4. **P5, explicit decision context.** Add a one-hot of the pending decision's kind to the scalars, and a token flag for
    the object it concerns. The agents currently infer the decision from their previous action: removing it drops
    `dmir_terror` to 4.3% (R12 G5).
    - Cost: about a day of work plus pin sign-off; about 15 hours to test.
-4. **P6, search headroom pilot.** A value-guided search needs a critic that reads life, which P1 gave it.
+5. **P6, search headroom pilot.** A value-guided search needs a critic that reads life, which P1 gave it.
    - Cost: 3 to 5 days of work; about 7 hours for 200 games.
 
 ## Open decisions
