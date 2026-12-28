@@ -3,7 +3,8 @@
 **Status:** planned 2026-12-27; the owner answered all ten questions the same day (at the end). The owner, 2026-12-27:
 P7 is the next item to implement, all of it (steps 0 to 6), before any other work; it applies from the next batch of
 training runs. The plan is final: its one condition, the broader bitwise check of the row memo (question 5), passed
-on 2026-12-27 (2,064 games, every one identical). Steps 0 to 4 are done (2026-12-27, results under Steps).
+on 2026-12-27 (2,064 games, every one identical). Steps 0 to 5 are done (2026-12-27, results under Steps): step 5
+chose 12 workers with 8 games in flight.
 
 ## Goal and constraint
 
@@ -232,7 +233,7 @@ unchanged.
 | 3 | Plumbing, metrics field, README | `test_training_configs.py`, `test_rollout_parallel_boundary.py`, pins (sign-off) |
 | 4 | The off-battlefield row memo | G7, G2 still identical, encoder suite |
 | 5 | Calibrate `n_workers` x `collect_in_flight` (6x16, 8x12, 10x10, 12x8) on throwaway leagues in `archive/`, 20 iterations each, once with baseline networks and once with memory networks (question 9) | the lowest summed time across both kinds, with CPU and memory headroom; fixed for the whole next batch |
-| 6 | A/B: two 5k-games-per-deck runs of the v2 recipe, `collect_in_flight` 1 against the calibrated value, otherwise identical | Strength S between the two at 5k within 46 to 54%; a failure triggers one rerun of the pair before anything is concluded (question 8). Training metrics (KL, entropy, explained variance, episode lengths, buffer sizes) compared between the two arms, iteration by iteration, not against the v2 baselines (the mulligan fix changed the code since). This catches a gross error; G4 and G5 are the proof. |
+| 6 | A/B: two 5k-games-per-deck runs of the v2 recipe, `collect_in_flight` 1 against the calibrated value, otherwise identical | The strength score (SS, `compare_arms.py`'s head-to-head score) between the two at 5k within 46 to 54%; a failure triggers one rerun of the pair before anything is concluded (question 8). Training metrics (KL, entropy, explained variance, episode lengths, buffer sizes) compared between the two arms, iteration by iteration, not against the v2 baselines (the mulligan fix changed the code since). This catches a gross error; G4 and G5 are the proof. |
 
 **Cost.** Steps 0 to 4: 2 to 3 days of work. Steps 5 and 6: about 4 hours of machine time (calibration on both
 network kinds about 2 hours, the A/B pair about 1.5 hours, its evaluation about 20 minutes; a rerun of the pair if
@@ -358,7 +359,29 @@ it fails, question 8, about 2 hours more).
   `revealed_kept`, so `test_l1_oracle.py`'s coverage gate fails on the unmutated code. Left for the owner (a deck to
   add to the sweep's corpus); step 4's planted bugs were caught by named tests in `test_features.py`, which run
   before that gate.
-- The gain is measured in step 5, with the batching.
+- Its gain alone was measured with step 5 (below).
+
+**Step 5 results (2026-12-27).** Calibration on fresh leagues of the v2 recipe (`archive/p7_calib/`, gitignored), 20
+iterations each, lean (`overlap_collect` on), one cell at a time on an otherwise idle machine. Times in seconds:
+
+| Workers x in flight | Baseline: session (collect, update) | Memory: session (collect, update) | Summed | Least free memory, baseline / memory |
+|---|---|---|---|---|
+| 6 x 16 | 934 (418, 512) | 1,321 (570, 747) | 2,255 | 10.7 / 11.0 GB |
+| 8 x 12 | 885 (310, 572) | 1,302 (443, 855) | 2,187 | 10.2 / 8.0 GB |
+| 10 x 10 | 948 (250, 695) | 1,301 (339, 958) | 2,249 | 8.0 / 9.0 GB |
+| 12 x 8 | 897 (141, 753) | 1,174 (201, 969) | **2,071** | 10.0 / 9.2 GB |
+
+- **Chosen: 12 workers, 8 games in flight**, the lowest summed time (question 9), fixed for the whole next batch.
+  Every cell left at least 7.9 GB free.
+- **More workers trade collection for update.** Collection falls from 418 to 141 s (baseline) as workers rise, but the
+  update, which overlaps the next collection, slows from 512 to 753 s: the workers and the update share 6 cores (12
+  threads). For baseline networks 8 x 12 is 1.3% faster than 12 x 8; for memory networks 12 x 8 is 10% faster than any
+  other setting, which decides the sum.
+- **A first try was discarded.** It branched the trained leagues; question 9 implies fresh networks, so it was stopped
+  and restarted on fresh ones (`leagues/v2_6x16` is the stopped branch, not a result).
+- **The memo's gain alone** (the same sitting, memo on and off alternating, 48 seeded games, identical decisions):
+  9.4% of game time with baseline networks (0.491 to 0.445 s a game), 6.9% with memory networks (0.707 to 0.658 s).
+- The whole speedup over one game at a time is measured by step 6's two arms, which differ only in it.
 
 **Expected gain.**
 - Batching alone, simulated on real rounds: 1.36 times faster collection.
@@ -430,7 +453,7 @@ This is the standard every P7 test applies and the README will state.
    smoke test of the whole pipeline; G4 and G5 are the proof. Two corrections to the first draft, both from evidence:
    - The training metrics are compared between the two arms, not against the v2 baselines' band: the mulligan fix
      changed the code since those runs (episode lengths depend on mulligans).
-   - The S band of 46 to 54% is noisy. Five same-recipe pairs from scratch deviated from 50% by a root mean square of
+   - The SS band of 46 to 54% is noisy. Five same-recipe pairs from scratch deviated from 50% by a root mean square of
      3.7 points (R11, F8 and F9). At that spread a correct P7 lands outside the band about 28% of the time (arithmetic,
      assuming normal noise; the noise at 5k is not measured), so a failure triggers one rerun of the pair before anything
      is concluded.

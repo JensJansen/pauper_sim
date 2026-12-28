@@ -5,9 +5,9 @@ its result becomes a line in `LEDGER.md`. Citations such as R12 G5 are the docum
 
 ## Open work, in order
 
-1. **Memory: a public record of the whole game** (owner, 2026-12-24). Runs ended 2026-12-27: a fail. S = 48.7%
-   [47.9, 49.5] and the record not credited. The arm doesn't read its record (item 3). Results still to be written
-   into `experiments/2026-12-24_memory_record.md`.
+1. **Memory: a public record of the whole game** (owner, 2026-12-24). Runs ended 2026-12-27: a fail. Strength score
+   (SS) = 48.7% [47.9, 49.5] and the record not credited. The arm doesn't read its record (item 3). Results still to
+   be written into `experiments/2026-12-24_memory_record.md`.
 2. **P7, throughput** (owner, 2026-12-27: the next item to implement, all of it, before any other work; applied from
    the next batch of training runs). Batch inference across interleaved games, plus exact observation shortcuts. The
    decision step is 92 to 94% of game time, and the network forward at batch size 1 is 50 to 54% (measured
@@ -38,8 +38,8 @@ its result becomes a line in `LEDGER.md`. Citations such as R12 G5 are the docum
        put-back, and the opponent's casts in its last turn.
    - **What to settle before building.** How much each auxiliary loss counts against PPO (a short screen). And
      whether to train on the probes' own facts: if so, the probes stop being an independent test and only check that
-     the heads trained, which leaves S as the deciding test.
-   - **The test.** As the memory arm's: the gate, then two runs, S against the baselines, plus the probes, trunk
+     the heads trained, which leaves SS as the deciding test.
+   - **The test.** As the memory arm's: the gate, then two runs, SS against the baselines, plus the probes, trunk
      output included.
    - **Open with it.** A cheaper record reader, so the next runs cost less. For example: only the record query reads
      the record, not every card token; a shorter window; fewer kinds. And whether the GRU earns its place (Not
