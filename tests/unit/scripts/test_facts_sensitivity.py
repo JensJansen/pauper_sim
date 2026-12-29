@@ -14,13 +14,14 @@ from rl.league.league_runner import build_deck_net
 from rl.model.deck import SCALAR_FEATURE_DIM
 from rl.model.facts import FactsTracker
 from rl.roster import build_pool
+from support.fixtures import _cwd_in_src  # noqa: F401  (autouse: build_pool's paths are relative to src/)
 
 SMALL = {"d_model": 16, "n_heads": 2, "n_layers": 1, "dim_feedforward": 32}
 
 
 @functools.lru_cache(maxsize=None)
 def _pool():
-    return build_pool()  # cwd=src/ (conftest)
+    return build_pool()  # cwd=src/ (_cwd_in_src)
 
 
 def _move(card, owner, from_zone, to_zone, from_pos=None, to_pos=None):

@@ -30,7 +30,8 @@ the pools lets every card token and a record query attend over a learned BOS and
   parameter names, the constructor's RNG draws and the forward are exactly the baseline encoder's. So
   `test_l10_golden.py` is unchanged, and `tests/unit/rl/model/test_memory_arch.py` loads every frozen reference
   snapshot (`reference_agents/*/MANIFEST.json`) strict and pins its deck-net and mulligan-net outputs at the golden
-  position. A new reference set must be pinned there too.
+  position. A new reference set must be pinned there too (none exists at present: the v2 set was void after the
+  deviation batch and deleted, 2026-12-28; small_c's and small_c_b's are pinned when they are frozen).
 - **Memory on.** The same file covers the memory path: the kwargs round trip through the state_dict's buffers, a
   record-schema mismatch raises, the mulligan net keeps its widths, a decision reads only BOS and its window, the rows
   the agent caches equal `record_memory`'s, and on CUDA only the memory-efficient attention kernel runs.

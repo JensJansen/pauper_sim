@@ -214,17 +214,6 @@ src/
                                (lethal, chump, aggro, sampled, nomem, nohidden, noprev) paired with mode none
                                on the same seeds. A memory network reads its game record in every mode, a
                                facts network its facts (nomem removes only the GRU's memory).
-      memory_probe.py          The memory arm's registered memory probes (docs/PLAN.md section 4): plays S's
-                               arm-by-baseline games, replays every decision through all four networks of the
-                               seat's deck, and reads three targets only the record holds (revealed hand
-                               cards, Brainstorm's top card, the opponent's last-turn casts) from the GRU
-                               output with logistic regressions; --stage play|fit|all, a JSON verdict;
-                               --layer trunk_out reads the GRU's input instead (the no-recurrence floor).
-      record_trace.py          Where the record fails, interpretation or use (tests A and B,
-                               docs/experiments/2026-12-27_record_interpretation.md): replays the memory
-                               probe's games, probes the record's direct route and both pools, swaps
-                               Brainstorm's two put-back cards in the record and follows the edit to the
-                               decision, and trains fresh readers on the facts; --stage play|a2|a1|b|report|all.
       facts_sensitivity.py     Does test C's facts arm use its facts (docs/experiments/2026-12-28_injected_facts.md,
                                readout 1): plays its dmir_terror against the baselines', and at each decision
                                swaps the known top card for the second and zeroes each fact block in turn,
@@ -251,13 +240,16 @@ training_configs/          Run-mechanics + league-identity JSON configs: `baseli
                            `small_v2.json` (the default recipe) and `small_v2_b.json` (its second run),
                            `small_v2_mem.json` and `small_v2_mem_b.json` (the memory arm's two runs: the
                            same, with `encoder.memory` on), `small_probe_seed.json` (the throwaway run that
-                           seeds the probe suite), and test C's four runs: `small_c.json` and `small_c_b.json`
-                           (small_v2 at 12 workers with 8 games in flight) and `small_c_facts.json` and
-                           `small_c_facts_b.json` (the same, with `encoder.facts` on).
+                           seeds the probe suite), and test C's six runs: `small_c.json` and `small_c_b.json`
+                           (small_v2 at 12 workers with 8 games in flight), `small_c_facts.json` and
+                           `small_c_facts_b.json` (the same, with `encoder.facts` on) and `small_c_mem.json`
+                           and `small_c_mem_b.json` (the same, with `encoder.memory` on).
 checkpoints/               Trained weights (gitignored; see below) + vocab.json (tracked).
 reference_agents/          Frozen agents, tracked: `<run>_<date>/<deck>/snapshot_<id>.pt` (each the deck
                            net with its mulligan net) and a MANIFEST.json of ages and sha256 hashes.
-                           The baselines later arms are read against (docs/PLAN.md section 1).
+                           The baselines later arms are read against (docs/PLAN.md section 1). Empty at
+                           present: the v2 set was void after the deviation batch and deleted (2026-12-28);
+                           small_c and small_c_b are frozen here when they finish.
 logs/                      Game event logs from --log runs (gitignored).
 ```
 

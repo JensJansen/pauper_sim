@@ -61,13 +61,16 @@ def test_a_memory_checkpoint_round_trips_through_the_loaders(tmp_path):
     assert rebuilt.trunk_layers[0].in_features == net.trunk_layers[0].in_features
 
 
-def test_the_facts_configs_are_their_baselines_plus_the_facts_key():
-    """Test C (docs/experiments/2026-12-28_injected_facts.md): each facts run is its baseline plus encoder facts, and the
-    baselines are small_v2's recipe plus P7's wall-clock settings, 12 workers with 8 games in flight."""
-    for name, base, league in (("small_c_facts.json", "small_c.json", "small_c_facts"),
-                               ("small_c_facts_b.json", "small_c_b.json", "small_c_facts_b")):
+def test_test_cs_arm_configs_are_their_baselines_plus_one_encoder_key():
+    """Test C (docs/experiments/2026-12-28_injected_facts.md): each facts or memory run is its baseline plus encoder facts
+    or memory, and the baselines are small_v2's recipe plus P7's wall-clock settings, 12 workers with 8 games in
+    flight."""
+    for name, base, league, key in (("small_c_facts.json", "small_c.json", "small_c_facts", "facts"),
+                                    ("small_c_facts_b.json", "small_c_b.json", "small_c_facts_b", "facts"),
+                                    ("small_c_mem.json", "small_c.json", "small_c_mem", "memory"),
+                                    ("small_c_mem_b.json", "small_c_b.json", "small_c_mem_b", "memory")):
         cfg, base_cfg = (load_config(REPO / "training_configs" / n) for n in (name, base))
-        assert (cfg.pop("league_name"), cfg.pop("encoder"), "encoder" in base_cfg) == (league, {"facts": True}, False)
+        assert (cfg.pop("league_name"), cfg.pop("encoder"), "encoder" in base_cfg) == (league, {key: True}, False)
         del base_cfg["league_name"]
         assert {k: v for k, v in cfg.items() if k != "_note"} == {k: v for k, v in base_cfg.items() if k != "_note"}
     for name in ("small_c.json", "small_c_b.json"):

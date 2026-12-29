@@ -26,9 +26,9 @@ Not a faithful reproduction of the league's training conditions: the field does 
 the point -- a fixed field isolates "can this deck be played better".
 
 Usage:
-  python analysis/eval/run_best_response.py --deck elves [--source small_v2] [--games 50000]
+  python analysis/eval/run_best_response.py --deck elves [--source small_c] [--games 50000]
                   [--config ../training_configs/small_v2.json] [--out br_elves]
-  python analysis/eval/run_best_response.py --deck elves --exploit [--source small_v2] [--games 19968]
+  python analysis/eval/run_best_response.py --deck elves --exploit [--source small_c] [--games 19968]
                   [--age-every 2496] [--lr 2e-4] [--config ../training_configs/small_v2.json] [--out xp_small_v2_elves]
 """
 import argparse
@@ -80,7 +80,7 @@ def exploit(src, out, deck, roster, games_per_iteration, n_iterations, age_every
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--deck", required=True)
-    ap.add_argument("--source", default="small_v2")
+    ap.add_argument("--source", default="small_c")
     ap.add_argument("--config", default="../training_configs/small_v2.json")
     ap.add_argument("--games", type=int, default=None,
                     help="games/deck to train the learner (default 50000, or 19968 with --exploit)")

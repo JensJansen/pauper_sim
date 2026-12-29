@@ -6,7 +6,7 @@ Score = (wins + 0.5 ties) / games, greedy play, paired seeds, 95% Wilson interva
 adds the exploitability, the learner's score minus the frozen agent's own, with the four frozen opponents weighed
 equally: the field's decks, and the mirror, where the frozen agent's own score is 50%.
 
-Usage: python analysis/eval/check_best_response.py --deck elves [--source small_v2] [--ages 2000,5000,...]
+Usage: python analysis/eval/check_best_response.py --deck elves [--source small_c] [--ages 2000,5000,...]
                                                    [--games 200] [--workers 3] [--exploit] [--run DIR]
 """
 import argparse
@@ -33,7 +33,7 @@ def _fmt(results):
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--deck", required=True)
-    ap.add_argument("--source", default="small_v2")
+    ap.add_argument("--source", default="small_c")
     ap.add_argument("--ages", default="", help="comma list of games/deck; default: ~5 evenly spaced up to the newest "
                                                "(--exploit: every kept age)")
     ap.add_argument("--live", action="store_true", help="also test the final live net (--exploit: its last age)")

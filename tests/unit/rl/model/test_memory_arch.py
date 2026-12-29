@@ -1,15 +1,17 @@
 """The memory arm's encoder (rl.model.arch.SetTransformer(memory=True)).
 
 Memory off is exactly the baseline encoder: the same module tree, parameter names, constructor RNG draws and forward.
-So every frozen reference snapshot loads strict and plays exactly as it did before the arm existed. (The fixed-seed
+So every frozen reference snapshot loads strict and plays exactly as it did when it was pinned. (The fixed-seed
 encoder pin, tests/component/encoder/test_l10_golden.py, is untouched.) Memory on: the kwargs round trip through the
 state_dict's buffers, a record-schema change fails loudly, the mulligan net keeps its widths and inputs, a decision
 reads only BOS and its own window, and the K/V rows the agent caches are the same function as record_memory's.
 
-PINNED holds, per reference snapshot and seat, the outputs at the golden BUSY position (game.scenario), computed by the
-code before the memory arm (2026-12-25): (value, sum and |sum| of the logits, the mulligan net's keep and mulligan
-logits, its value). The position's token rows are test_l10_golden.py's, so if that test fails too, the inputs moved,
-not the network. Regenerate both only on purpose (owner sign-off); a mismatch prints the new tuple."""
+PINNED holds, per reference snapshot and seat, the outputs at the golden BUSY position (game.scenario): (value, sum and
+|sum| of the logits, the mulligan net's keep and mulligan logits, its value). It is empty while no reference set exists:
+the v2 set, pinned 2026-12-25 by the code before the memory arm, was void after the deviation batch and deleted
+(2026-12-28); small_c's and small_c_b's are pinned here when they are frozen. The position's token rows are
+test_l10_golden.py's, so if that test fails too, the inputs moved, not the network. Regenerate both only on purpose
+(owner sign-off); a mismatch prints the new tuple."""
 import functools
 import json
 import warnings
@@ -33,40 +35,7 @@ from support.paths import REPO
 V = 30
 SMALL = {"d_model": 16, "n_heads": 2, "n_layers": 1, "dim_feedforward": 32}
 
-PINNED = {
-    "small_v2_2026-12-25/dmir_terror/snapshot_104.pt": ((-0.878431, 7.582254, 86.901154, 0.185987, 0.049837, -0.257486),
-                                                         (0.596149, 4.743182, 88.551239, 0.262009, 0.001907, -0.207281)),
-    "small_v2_2026-12-25/dmir_terror/snapshot_259.pt": ((-0.865662, 2.022641, 126.339104, 0.191090, 0.057015, -0.295235),
-                                                         (0.728122, 3.600717, 96.819153, 0.300864, -0.037340, -0.142185)),
-    "small_v2_2026-12-25/elves/snapshot_104.pt": ((-0.182963, 2.322306, 37.090809, 0.142351, -0.078575, -0.135990),
-                                                   (-0.560563, -0.830365, 46.201374, 0.031581, 0.002454, -0.119683)),
-    "small_v2_2026-12-25/elves/snapshot_259.pt": ((-0.047469, -0.660840, 42.998062, 0.223325, -0.134434, -0.038952),
-                                                   (-0.409280, -3.888887, 64.328880, 0.132600, -0.068051, -0.048318)),
-    "small_v2_2026-12-25/mono_red_rally/snapshot_104.pt": ((-0.926746, -0.108402, 50.084351, 0.093401, -0.207256, -0.068865),
-                                                            (-0.368512, 4.166760, 63.509815, 0.107048, -0.298024, 0.144039)),
-    "small_v2_2026-12-25/mono_red_rally/snapshot_259.pt": ((-0.892474, 8.116611, 72.178452, 0.007137, -0.087459, -0.145838),
-                                                            (-0.422311, 23.618511, 119.926910, 0.153707, -0.275322, 0.025670)),
-    "small_v2_2026-12-25/rakdos_madness/snapshot_104.pt": ((-0.772681, -1.644557, 61.542236, 0.206341, -0.091107, -0.376965),
-                                                            (-0.251613, -4.319473, 71.884804, 0.257311, -0.132883, -0.393814)),
-    "small_v2_2026-12-25/rakdos_madness/snapshot_259.pt": ((-0.774210, -4.492022, 90.603409, 0.149934, -0.081988, -0.213256),
-                                                            (-0.284243, -7.056194, 107.507515, 0.184005, -0.100186, -0.248003)),
-    "small_v2_b_2026-12-25/dmir_terror/snapshot_104.pt": ((-0.924731, 7.479143, 58.882484, -0.009742, -0.143514, -0.373298),
-                                                           (0.634216, -3.912834, 50.570251, 0.041552, -0.080492, 0.056084)),
-    "small_v2_b_2026-12-25/dmir_terror/snapshot_259.pt": ((-0.959187, 10.739459, 80.316902, -0.021707, -0.084631, -0.393899),
-                                                           (0.703538, -8.085049, 59.848305, 0.075301, -0.112919, -0.156770)),
-    "small_v2_b_2026-12-25/elves/snapshot_104.pt": ((0.086756, 3.997087, 115.976944, 0.115489, -0.175944, -0.157113),
-                                                     (0.172149, 4.966741, 124.076561, 0.123794, -0.229544, -0.060093)),
-    "small_v2_b_2026-12-25/elves/snapshot_259.pt": ((0.088715, 10.914253, 105.791016, 0.171392, -0.252193, 0.194894),
-                                                     (-0.283184, 9.993930, 146.931046, 0.132732, -0.222734, 0.045947)),
-    "small_v2_b_2026-12-25/mono_red_rally/snapshot_104.pt": ((-0.868813, 19.405521, 86.328499, 0.175624, -0.038186, 0.035354),
-                                                              (-0.785304, 13.172437, 74.416031, 0.207701, -0.009734, 0.030085)),
-    "small_v2_b_2026-12-25/mono_red_rally/snapshot_259.pt": ((-0.816343, 29.583017, 110.625099, 0.183749, -0.004500, 0.032612),
-                                                              (-0.600583, 27.969030, 114.083611, 0.222329, 0.002555, 0.008937)),
-    "small_v2_b_2026-12-25/rakdos_madness/snapshot_104.pt": ((-0.796514, -2.628894, 91.710175, 0.130935, -0.094843, -0.395938),
-                                                              (-0.571328, -2.521079, 94.620125, 0.157459, -0.148342, -0.424832)),
-    "small_v2_b_2026-12-25/rakdos_madness/snapshot_259.pt": ((-0.673960, -0.799393, 106.711197, 0.146318, -0.109580, -0.296287),
-                                                              (-0.767060, 0.403244, 110.512405, 0.142037, -0.135399, -0.265943)),
-}
+PINNED = {}  # no reference set at present (module docstring)
 
 
 @functools.lru_cache(maxsize=None)

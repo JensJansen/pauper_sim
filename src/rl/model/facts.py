@@ -4,8 +4,8 @@ that a perfect reader of the public record would deliver, each kept from the sea
 
 1. My known top card: the first name of my library's known prefix. A card put into my library at an integer position
    inside the prefix joins it; one leaving my library from an integer position leaves it; an unknown position (None)
-   or a shuffle clears it; "bottom" doesn't touch it. The probe's T2 rules (analysis.eval.memory_probe._Tracker), for
-   any reason, not only Brainstorm's put_on_top.
+   or a shuffle clears it; "bottom" doesn't touch it. The memory probe's top-card rules, for any reason, not only
+   Brainstorm's put_on_top.
 2. The opponent's casts in its most recent turn (the current one while it is the opponent's): card names, copies
    excluded.
 3. Cards known in the opponent's hand: per name, +1 for each one seen entering it and -1, floored at 0, for each one
@@ -27,7 +27,7 @@ FACT_KINDS = 3  # my known top card | the opponent's casts in its most recent tu
 
 def _continues(e, prev):
     """Is move `e` the next card of `prev`'s move? A move of several cards is one event per card, its library
-    positions rising by one (game.record.append). The same rule as analysis.eval.memory_probe._continues."""
+    positions rising by one (game.record.append)."""
     if prev is None or e["kind"] != "move" or prev["kind"] != "move":
         return False
     if any(e[k] != prev[k] for k in ("owner", "from_zone", "to_zone", "reason", "turn", "phase")):

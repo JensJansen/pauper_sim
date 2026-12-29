@@ -90,53 +90,30 @@ def _episode_memory(encoder, steps):
     return encoder.record_memory(encoder.embed_record(batch), batch.pad, *rows)
 
 
-def replay_episode(net, buf, start, end, steps=None):
-    """Rows start to end of `buf`, one episode, replayed through `net` exactly as ppo_update does (recurrent state fresh,
-    previous action and pointer pick as input; a memory network reads each step's window of the episode's record tape).
-    steps: the episode's (tape, now) memory, buf.memory[start:end] by default (record_trace passes an edited copy).
-    Returns (mine, theirs, reps, pad, logits, value, mask): the encoder's outputs and padding mask, the network's
-    combined logits and value, and the full legal-action mask [steps, fixed + tokens] the logits are read under (the
-    forward masks only the pointer part)."""
+def replay_activations(net, buffers):
+    """Replays every episode of `buffers` through `net` exactly as ppo_update does (recurrent state restarted per episode, previous
+    action and pointer pick as input; a memory network also reads each step's window of its episode's record tape, from
+    buffer.memory) and returns {layer: [rows, units] tensor} for the layers in the module docstring: LAYERS, then MEMORY_LAYER
+    for a memory network."""
     import numpy as np
     import torch
 
     from rl.model.arch import pad_token_batch
     from rl.model.deck import previous_pointer_inputs
 
-    n_steps, n_fixed = end - start, net.non_targeting_head.out_features
-    vocab_idx, feats, pad, _identities = pad_token_batch(buf.token_lists[start:end])
-    mem = None
-    if net.encoder.memory:
-        mem = _episode_memory(net.encoder, buf.memory[start:end] if steps is None else steps)
-    mine, theirs, reps = net.encoder(vocab_idx, feats, pad, feats[:, :, -1], memory=mem)
-    mask = torch.zeros(n_steps, n_fixed + vocab_idx.shape[1], dtype=torch.bool)
-    for i, stored in enumerate(buf.mask[start:end]):
-        mask[i, :n_fixed] = torch.as_tensor(stored[:n_fixed])
-        pointer_part = stored[n_fixed:]
-        mask[i, n_fixed:n_fixed + len(pointer_part)] = torch.as_tensor(pointer_part)
-    previous = [-1] + [buf.action[j] for j in range(start, end - 1)]
-    logits, value, _hidden = net(
-        mine, theirs, torch.as_tensor(np.array(buf.scalar[start:end]), dtype=torch.float32), reps, mask[:, n_fixed:],
-        seq=(1, n_steps), prev_action=net.prev_action_symbols(previous),
-        prev_pointer=previous_pointer_inputs(vocab_idx, feats, previous, (1, n_steps), n_fixed))
-    return mine, theirs, reps, pad, logits, value, mask
-
-
-def replay_activations(net, buffers):
-    """Replays every episode of `buffers` through `net` (replay_episode, each step's memory from buffer.memory) and
-    returns {layer: [rows, units] tensor} for the layers in the module docstring: LAYERS, then MEMORY_LAYER for a memory
-    network."""
-    import torch
-
     memory = net.encoder.memory
     acts = {name: [] for name in LAYERS + ((MEMORY_LAYER,) if memory else ())}
-    pending = {}  # this episode's raw feed-forward outputs, cut to its real tokens once its padding mask is known
+    current_pad = [None]  # padding mask of the episode being replayed, read by the feed-forward hooks
     layers = net.encoder.encoder.layers
 
     def ffn_hook(name):
         def hook(_module, _inputs, output):
-            pending[name] = torch.relu(output).detach()
+            acts[name].append(torch.relu(output).detach()[~current_pad[0]])  # real tokens only
         return hook
+
+    def memory_ffn_hook(_module, _inputs, output):  # [1, steps, tokens + 1, ff]: each step's card rows, then the record query's
+        pad = current_pad[0]
+        acts[MEMORY_LAYER].append(torch.relu(output).detach().reshape(-1, pad.shape[1] + 1, output.shape[-1])[:, :-1][~pad])
 
     hooks = [
         net.gru.register_forward_pre_hook(lambda _m, inputs: acts["trunk_out"].append(inputs[0][0, :, :net.hidden_size].detach())),
@@ -145,20 +122,28 @@ def replay_activations(net, buffers):
         layers[len(layers) - 1].linear1.register_forward_hook(ffn_hook("ffn_last")),
     ]
     if memory:
-        hooks.append(net.encoder.mem_ff1.register_forward_hook(ffn_hook(MEMORY_LAYER)))
+        hooks.append(net.encoder.mem_ff1.register_forward_hook(memory_ffn_hook))
+    n_fixed = net.non_targeting_head.out_features
     try:
         with torch.no_grad():
             for buf in buffers:
                 for start, end in episode_spans(buf):
-                    pending.clear()
-                    _mine, _theirs, reps, pad, _logits, _value, _mask = replay_episode(net, buf, start, end)
+                    n_steps = end - start
+                    vocab_idx, feats, pad, _identities = pad_token_batch(buf.token_lists[start:end])
+                    current_pad[0] = pad
+                    mem = _episode_memory(net.encoder, buf.memory[start:end]) if memory else None
+                    mine, theirs, reps = net.encoder(vocab_idx, feats, pad, feats[:, :, -1], memory=mem)
                     real = (~pad).unsqueeze(-1)
                     acts["token_reps"].append((reps * real).sum(1) / real.sum(1).clamp(min=1))
-                    for name in ("ffn_first", "ffn_last"):  # real tokens only
-                        acts[name].append(pending[name][~pad])
-                    if memory:  # [1, steps, tokens + 1, ff]: each step's card rows, then the record query's
-                        out = pending[MEMORY_LAYER]
-                        acts[MEMORY_LAYER].append(out.reshape(-1, pad.shape[1] + 1, out.shape[-1])[:, :-1][~pad])
+                    mask = torch.zeros(n_steps, n_fixed + vocab_idx.shape[1], dtype=torch.bool)
+                    for i, stored in enumerate(buf.mask[start:end]):
+                        mask[i, :n_fixed] = torch.as_tensor(stored[:n_fixed])
+                        pointer_part = stored[n_fixed:]
+                        mask[i, n_fixed:n_fixed + len(pointer_part)] = torch.as_tensor(pointer_part)
+                    previous = [-1] + [buf.action[j] for j in range(start, end - 1)]
+                    net(mine, theirs, torch.as_tensor(np.array(buf.scalar[start:end]), dtype=torch.float32), reps,
+                        mask[:, n_fixed:], seq=(1, n_steps), prev_action=net.prev_action_symbols(previous),
+                        prev_pointer=previous_pointer_inputs(vocab_idx, feats, previous, (1, n_steps), n_fixed))
     finally:
         for hook in hooks:
             hook.remove()

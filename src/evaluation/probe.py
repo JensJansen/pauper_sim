@@ -17,7 +17,7 @@ initialised net (how far apart unrelated policies are).
 
 A memory network (the memory arm, SetTransformer(memory=True)) reads each decision's game record, which a probe set
 does not store, so probe_distributions refuses one (and with it `cli_probe run` and validation.policy_movement);
-analysis/eval/memory_probe.py and quality_probe.py read memory networks. A facts network (test C,
+analysis/eval/quality_probe.py reads memory networks. A facts network (test C,
 SetTransformer(facts=True)) is refused the same way: its facts come from the record too, and quality_probe.py reads it. Recording a probe set with memory agents
 playing stays legal: the set holds only the network inputs listed above."""
 import gzip
@@ -145,7 +145,7 @@ def probe_distributions(net, probe, device="cpu", batch_episodes=16):
     vectors line up element for element). Raises ValueError for a memory or facts network (module docstring)."""
     if net.encoder.memory or net.encoder.facts:
         raise ValueError("evaluation.probe: memory and facts networks need each decision's game record, which probe "
-                         "sets do not store; use analysis/eval/quality_probe.py (or memory_probe.py, memory only)")
+                         "sets do not store; use analysis/eval/quality_probe.py")
     net.eval()
     n_fixed = net.non_targeting_head.out_features
     out = []

@@ -1,0 +1,8 @@
+{
+  "_note": "Test C's memory arm, first run (docs/experiments/2026-12-28_injected_facts.md; owner, 2026-12-28: two memory runs, so all six of test C's runs train on the same engine and mulligan net): small_c.json exactly, plus one encoder key: memory true, the reader of the whole-game public record (rl.model.arch.SetTransformer, memory=True; the tokenizer is rl.model.record_tokens), as small_v2_mem.json had it, memory_events and memory_kinds at their defaults. A memory checkpoint carries its memory settings and the record's schema hash as buffers, and loaders read them back. It passes the 5k-game health gate first (docs/METHODOLOGY.md): launch it in two parts, python analysis/eval/run_lr_decay.py --config ../training_configs/small_c_mem.json --lr-start 2e-4 --lr-end 2e-5 --decay-games 49920 with --lean 56 first, then --lean 464 if the gate passes (56: a multiple of MULLIGAN_UPDATE_EVERY = 8, as for small_v2_mem).",
+  "extends": "small_c.json",
+  "league_name": "small_c_mem",
+  "encoder": {
+    "memory": true
+  }
+}

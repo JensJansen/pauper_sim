@@ -13,14 +13,15 @@ its result becomes a line in `LEDGER.md`. Citations such as R12 G5 are the docum
    trained arm's reader holds none of them (A). So the record fails at interpretation, by training, not by design.
    Still to run: test C, whether an agent handed the facts already interpreted uses them and gains SS. Designed and
    built 2026-12-28 (`experiments/2026-12-28_injected_facts.md`): six runs, two baselines, two facts runs and two
-   memory runs, all compared each against each. They train after the deviation batch (owner, 2026-12-28). Record of
-   A and B: `experiments/2026-12-27_record_interpretation.md`.
+   memory runs, all compared each against each, on the engine after the deviation batch (owner, 2026-12-28); training
+   since 2026-12-28. Record of A and B: `experiments/2026-12-27_record_interpretation.md` (their code removed
+   2026-12-28, owner; in history at `8ecdb02`).
 3. **Teach the agent to read its record: auxiliary targets** (owner, 2026-12-24: the opponent's hand, the experiment
    after the memory record; owner, 2026-12-27: widened to a training mechanism for reading the record). The true
    hand, and every other label below, is a training label only, never an input.
    - **Why.** The memory arm's record holds exact answers that the board doesn't, and the arm reads none of them. The
      probes ran on the vector before the GRU, which reads only the current decision (owner, 2026-12-27, unregistered:
-     `memory_probe.py --layer trunk_out`). Each figure is the mean of the two runs on that side.
+     `memory_probe.py --layer trunk_out`, since removed). Each figure is the mean of the two runs on that side.
 
      | Fact | Baselines (board only) | Arm (board + record) |
      |---|---|---|
@@ -68,9 +69,9 @@ D-95, D-96, D-97 and D-99, found during the batch, D-100, found while fixing D-8
 kills mid-payment now stays until the payment is over, the owner choosing the real rule), and D-101, found by the
 closing soak (an Urza's land tapped "for B" made {C}). The owner authorized D-94 and the new D-98. Also found while
 fixing D-82, and fixed: a mana filter's gate that didn't hold a sacrifice cost's only fodder back. Every checkpoint
-is void (the phase input, the action table and the encoder all changed); the old agents are being deleted (owner:
-another agent's job), and test C's six runs start after that (`experiments/2026-12-28_injected_facts.md`, Between the
-batch and the launch).
+is void (the phase input, the action table and the encoder all changed); the old agents were deleted on 2026-12-28,
+and test C's six runs started after that (`experiments/2026-12-28_injected_facts.md`, Between the batch and the
+launch).
 
 - **The policy-movement probe suite** (`data/probe_states/small_league/`) no longer loads: the batch changed all four
   decks' action tables, so `evaluation.probe.load_probe` refuses every file (checked 2026-12-28). Until it is

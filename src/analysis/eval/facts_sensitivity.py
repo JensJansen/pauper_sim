@@ -5,8 +5,8 @@ registered rule and the owner's answers).
       --ids 257,258,259 [--games 300] [--workers 12] [--out ../logs/facts_sensitivity_<date>.json]
 
 Run from src/. Each facts run's dmir_terror snapshot plays each baseline's dmir_terror snapshot of the same id, greedy,
-seeded as compare_arms seeds its games (play.matchup_seed, play.CHUNK_GAMES chunks; the facts seat is seat 0, as in
-memory_probe's games). At every real decision of the facts seat:
+seeded as compare_arms seeds its games (play.matchup_seed, play.CHUNK_GAMES chunks; the facts seat is seat 0). At
+every real decision of the facts seat:
 - swap: when its two known top cards are named and differ (FactsTracker.top_two), one more forward with the top-card
   indicator moved to the second card (A1's swap, made at the input);
 - top, casts, hand (the ablations, reported only): for each non-empty fact block, one more forward with it zeroed.
@@ -110,7 +110,7 @@ def run_task(job):
 
 
 def game_interval(values, games, resamples=RESAMPLES, seed=0):
-    """(mean, [2.5, 97.5] percentiles) of per-decision values under resamples of their games (record_trace's)."""
+    """(mean, [2.5, 97.5] percentiles) of per-decision values under resamples of their games."""
     if not len(values):
         return None, None
     keys, g = np.unique(np.asarray(games), return_inverse=True)

@@ -13,6 +13,9 @@ now: new baselines are being made anyway, so the batch's cost to prior agents is
 deviation batch). **Waiting for the batch;** then the steps of "Between the batch and the launch" below, then the
 runs.
 
+**Launched 2026-12-28, after the batch** (engine `90d6358`): the steps between the batch and the launch are done
+(below, with the owner's added step 0), the work is merged into `main`, and the six runs train from it.
+
 ## The question
 
 Tests A and B showed the arm's reader can learn the record's facts, and that win/loss reward never trained it to. C
@@ -160,31 +163,33 @@ judged: its pooled and `dmir_terror` intervals, read beside the three kinds' own
 
 ## Between the batch and the launch
 
-Once the owner's deviation fixes are in `engine/` and its pointer is bumped here:
-1. **The void agents.** Every league trained on the old engine is void: the stopped `small_c_facts` (110 iterations;
-   its health gate passed on 2026-12-28, the record in `logs/facts_2026-12-28/`), and, if the batch changes the card
-   features, `small_v2`, `small_v2_b`, `small_v2_mem`, `small_v2_mem_b` and the frozen `reference_agents/small_v2*`.
-   All are deleted then, the tracked reference agents included (owner, 2026-12-28: "delete all old agents").
-2. **The tests, on the new engine.** The facts tests (`test_facts.py`, `test_facts_arch.py`, `test_facts_agent.py`,
-   `test_facts_sensitivity.py`), the memory and record tests, `test_batched.py`, the encoder suite, and the agent
-   pipeline's 14 planted facts bugs. The batch touches what the facts read: D-89 changes when Lead the Stampede's
-   and Ancient Stirrings' chosen cards reach the hand (the known-hand fact reads those moves), and D-72 puts Lead the
-   Stampede's five cards into the token set.
-3. **What the batch changes, regenerated with the owner's sign-off** (whatever the deviation agent hasn't already
-   brought back into step): the encoder golden, the action-table pins and
-   the README's action-table passage (D-88's second combat damage step may add a step to the agents' phase input),
-   and `test_memory_arch.py`'s pinned outputs, which are checked against frozen reference agents: until new ones are
-   frozen from `small_c` and `small_c_b` (owner, 2026-12-28), that check has none to load.
-4. **The record's vocabularies.** A new event kind or reason (D-88 may add one) changes the memory tokenizer's
-   schema hash, which only refuses old memory checkpoints. The facts tracker reads only moves, casts, turns and
-   shuffles, so a new kind passes it by; a changed move's fields would not, and step 2's tests would show it.
-5. **The two memory configs** (section 6), the configs' `_note`s and the README's config list.
+Done on 2026-12-28, after the deviation agent's last commit (`1662ec3`, engine `90d6358`):
+0. **The memory arm's usefulness tests removed** (owner, 2026-12-28: "they can safely be removed, but leave the data
+   arm"): tests A and B's `analysis/eval/memory_probe.py` and `record_trace.py` and their tests, and the
+   `unit_health.py` split made for `record_trace` (back to `main`'s). They stay in history at `8ecdb02`; their results
+   in `2026-12-27_record_interpretation.md`. The probe's labels were the facts tests' independent check, so they live
+   on in `test_facts_agent.py` as `_Labels` (only the parts the check reads).
+1. **The void agents, deleted** (owner, 2026-12-28: "delete all old agents"): `small_v2`, `small_v2_b`,
+   `small_v2_mem`, `small_v2_mem_b`, the stopped `small_c_facts`, the tracked `reference_agents/small_v2*` and the
+   archived leagues (`archive/checkpoints/`, `archive/p7_ab/leagues`, `archive/p7_calib/leagues`). The batch changed
+   the card features (296 columns, from 297), so every checkpoint was void. `test_memory_arch.py`'s reference pins are
+   empty until `small_c` and `small_c_b` are frozen; the action-table test's live league is `small_c`.
+2. **The tests, on the new engine,** after steps 0 and 1: the whole suite (`-m "not deviation"`) 1814 passed, 2
+   skipped (the empty reference pins; no `small_c` checkpoint yet for the head-size check), 1 deselected (D-98's),
+   none failed; the 14 planted facts bugs (agent_pipeline 96-109) all caught. `test_facts_sensitivity.py` had leaned
+   on another test leaving cwd at `src/`; it now takes `support.fixtures._cwd_in_src` itself.
+3. **Regenerated:** nothing more. The deviation agent regenerated the encoder golden, `pins.json` and the
+   action-table snapshot with the owner's go-ahead.
+4. **The record's vocabularies.** The phase field's vocabulary is `game.turn.Phase`'s values, so the batch's new
+   steps join it by themselves; only the schema hash changes, and no memory checkpoint remains to refuse.
+5. **The two memory configs** (`small_c_mem.json`, `small_c_mem_b.json`), their test in `test_encoder_config.py`,
+   and the README's config list.
 
 ## Runs, gates and time
 
 1. **Build and test** (below): done on 2026-12-28 for the facts arm.
-2. **The deviation batch** (all deviations, by a different agent; owner, 2026-12-28), then the steps above: about half a day after the fixes land, more if a golden or
-   pin needs a ruling.
+2. **The deviation batch** (all deviations, by a different agent; owner, 2026-12-28), then the steps above: done
+   2026-12-28.
 3. **The two arms' first runs, gated:** `small_c_facts`, then `small_c_mem`, each in two parts: `--lean 56` (about
    5k games per deck), then **the health gate** (`../METHODOLOGY.md`: `report_metrics.py --gate` and
    `unit_health.py`), then on a pass `--lean 464`. The facts arm is a new architecture. The memory arm passed its gate
@@ -198,13 +203,12 @@ Once the owner's deviation fixes are in `engine/` and its pointer is bumped here
 - **Time:** a facts run took 47 s an iteration on 2026-12-28, so about 6.8 h a run; a baseline somewhat less; a
   memory run about 8.8 h, if it keeps the 1.29 times the memory arm's gate measured. So about 43 h of training, about
   two days, plus the readouts.
-- **While a run trains,** nothing the runs import changes in the main checkout ([main checkout, not worktrees]). The
-  record tests' files are committed only on the side branch `injected-facts`, and none of them is imported by
-  training.
+- **While a run trains,** nothing the runs import changes in the main checkout ([main checkout, not worktrees]).
 
 ## Implementation, file by file
 
-Every file below was read for this plan (2026-12-28). The diffs are against `main` at b5cf195.
+Every file below was read for this plan (2026-12-28). The diffs are against `main` at b5cf195. Since 2026-12-28
+`memory_probe.py` is removed (step 0 above), so its mentions below are of the code as it was then.
 
 ### 1. `src/rl/model/facts.py` (new)
 
@@ -525,7 +529,7 @@ For a baseline, `scalar_features[:, :SCALAR_FEATURE_DIM]` is the whole tensor, s
   - `unit_health.py`: it replays `buf.scalar` whole;
   - `memory_probe.py`: it never plays facts networks.
 
-### 6. `training_configs/` (four new files; two more after the batch)
+### 6. `training_configs/` (six new files)
 
 - `small_c.json`: `"extends": "small_v2.json"`, `"league_name": "small_c"`, `"n_workers": 12`,
   `"collect_in_flight": 8`, and a `_note` on test C's baselines, today's engine and the P7 settings.
@@ -534,9 +538,9 @@ For a baseline, `scalar_features[:, :SCALAR_FEATURE_DIM]` is the whole tensor, s
   and a `_note` with the launch in two parts (`--lean 56`, the gate, then `--lean 464`).
 - `small_c_facts_b.json`: `"extends": "small_c_b.json"`, `"league_name": "small_c_facts_b"`,
   `"encoder": {"facts": true}`.
-- `small_c_mem.json` (to write after the batch): `"extends": "small_c.json"`, `"league_name": "small_c_mem"`,
+- `small_c_mem.json` (written after the batch): `"extends": "small_c.json"`, `"league_name": "small_c_mem"`,
   `"encoder": {"memory": true}`, and a `_note` with the launch in two parts, as `small_c_facts.json`.
-- `small_c_mem_b.json` (to write after the batch): `"extends": "small_c_b.json"`, `"league_name": "small_c_mem_b"`,
+- `small_c_mem_b.json` (written after the batch): `"extends": "small_c_b.json"`, `"league_name": "small_c_mem_b"`,
   `"encoder": {"memory": true}`.
 
 `test_training_configs.py` checks them automatically: every key read by a launcher, the extends chain, the ranges.
@@ -575,7 +579,8 @@ For a baseline, `scalar_features[:, :SCALAR_FEATURE_DIM]` is the whole tensor, s
   - **No hidden information:** every name the seat can't see is renamed to another card in a copy of the log. At
     every decision of both seats the facts vector is bitwise unchanged. A planted leak (the tracker reading `e`
     instead of `seat_view(e, seat)`) fails it.
-  - **Agreement with the probe's labels** (`memory_probe._Tracker` on the omniscient log):
+  - **Agreement with the probe's labels** (`memory_probe._Tracker` on the omniscient log; since 2026-12-28 its copy
+    `_Labels` in the test):
     - wherever T2 is defined, the fact's top card equals it;
     - after every event, the casts fact equals the probe's cast set (T3's, which the probe reads on my turn);
     - the known-hand fact is a subset of T1's revealed names.
