@@ -38,9 +38,9 @@ Where things stand. Update it when any of these change.
 - **Recipe:** v2 (`training_configs/small_v2.json`). The learning rate falls linearly from 2e-4 to 2e-5 over the run
   (applied by `src/analysis/eval/run_lr_decay.py`). It uses gamma 1, lambda 0.97 and 96 games per deck per iteration.
   The fine-resolution life columns (P1) are standard in every deck network.
-- **Probe suite:** `data/probe_states/small_league`, recorded on 2026-12-24 from the retrained `small_probe_seed`
-  (deleted 2026-12-28), is stale: its token rows are 352 wide and the deviation batch's encoder takes 354. It feeds
-  only the policy-movement check, which no planned run uses; record it again from a new probe seed before one does.
+- **Probe suite:** `data/probe_states/small_league`, recorded again on 2026-12-28 (owner) from a retrained
+  `small_probe_seed` (now in `archive/checkpoints/`), on the deviation batch's engine: the 2026-12-24 suite's token
+  rows were 352 wide and the new encoder takes 354. 80 games a deck, 1,475 to 2,914 probe decisions each.
 - **Baselines:** none at present. `small_c` and `small_c_b` become the frozen reference agents when they finish (the
   v2 set's record: `experiments/2026-12-24_v2_baselines.md`).
 - **Rules deviations:** every one found, D-01 onward, is a row of `engine/tests/oracle/REPORT.md`: fixed,

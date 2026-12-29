@@ -229,7 +229,7 @@ src/
 
 data/                      Decklists (*.txt) + league_decks.json roster, probe_states/small_league/
                            (the policy-movement check's fixed mid-game decisions, recorded on
-                           2026-12-24 from the retrained `small_probe_seed`).
+                           2026-12-28 from the retrained `small_probe_seed`).
 docs/                      STATUS.md: where things stand and what is running. ROADMAP.md: the open
                            work in order, the open decisions and the deviation batch. METHODOLOGY.md:
                            how an experiment is set up and read. experiments/: one record per
@@ -751,9 +751,10 @@ under "Evaluating agents"). Each cadence point:
   `strength_field` (per opponent deck and anchor).
 - `policy_movement` runs a fixed probe suite (`probe_states_dir`, recorded once
   with `python -m evaluation probe record`; `small_league.json` points at `data/probe_states/small_league/`, recorded
-  from `small_probe_seed.json`'s league (recorded again on 2026-12-24, after the 2026-12-23 suite stopped loading on
-  the Undercity row and was deleted); `load_probe` refuses a suite recorded on another action table, so an
-  engine change to a deck's table means recording it again) through the current policy and its anchors: JS divergence and
+  from `small_probe_seed.json`'s league (recorded again on 2026-12-28, after the deviation batch widened the token rows
+  from 352 to 354, and on 2026-12-24, after the 2026-12-23 suite stopped loading on the Undercity row); `load_probe`
+  refuses a suite recorded on another action table, so an engine change to a deck's table means recording it again,
+  and so does a change of the token width, which it doesn't check) through the current policy and its anchors: JS divergence and
   top-1 agreement, entropy, and two scale references (snapshots one interval
   apart; a random net). Skipped without `probe_states_dir`, and for a deck with no probe file. Metrics:
   `policy_movement`, `policy_scale`. A memory or facts network can't be probed this way (a probe state
