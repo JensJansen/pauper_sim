@@ -16,6 +16,12 @@ runs.
 **Launched 2026-12-28, after the batch** (engine `90d6358`): the steps between the batch and the launch are done
 (below, with the owner's added step 0), the work is merged into `main`, and the six runs train from it.
 
+**Trained and read out by 2026-12-30** (14:32): Results, below the rule. The facts arm neither uses the top card nor
+pays; the memory arm pays by the rule's letter, on one of its two runs. The owner's reading (2026-12-30): no clear
+indicator of strength in any direction. Before deciding what follows, a look at how all six agents play: replays on
+the replay site, and the mana each has by its own turn and how often it plays instant-speed cards at sorcery speed
+(Results, How the six play).
+
 ## The question
 
 Tests A and B showed the arm's reader can learn the record's facts, and that win/loss reward never trained it to. C
@@ -161,6 +167,78 @@ judged: its pooled and `dmir_terror` intervals, read beside the three kinds' own
   SS 48.7% [47.9, 49.5] against `small_v2`), and facts against memory says which of the two ways of delivering the
   record is stronger.
 
+## Results (2026-12-30)
+
+Everything is in `logs/test_c_2026-12-28/`: `facts_sensitivity.json`, `SS_<a>_vs_<b>.json` (fifteen) and
+`ss_groups.txt`.
+
+**Readout 1, the sensitivity on `dmir_terror`.** The swap of the top card flips the greedy action at 0.916%
+[0.718, 1.119] of decisions for `small_c_facts` and 0.385% [0.236, 0.560] for `small_c_facts_b`, 0.691% [0.562,
+0.833] pooled. That is 16 times the record arm's 0.042%, but under the rule's 1%. The ablations, pooled (reported,
+not judged): zeroing the top card flips 0.441%, the opponent's casts 0.508%, the hand 0.362%.
+
+**Readout 2, SS among the six** (A first, 95% Wilson intervals; `dmir_terror` is a primary readout):
+
+| Group | Pairings | Pooled | `dmir_terror` | `elves` | `mono_red_rally` | `rakdos_madness` |
+|---|---|---|---|---|---|---|
+| Facts against baselines | 4 | 50.1% [49.3, 50.9] | 44.6% [42.9, 46.2] | 49.6% | 54.7% | 51.6% |
+| Memory against baselines | 4 | 52.9% [52.1, 53.8] | 46.2% [44.5, 47.8] | 53.4% | 56.2% | 56.0% |
+| Facts against memory | 4 | 48.9% [48.1, 49.7] | 47.6% [45.9, 49.2] | 46.6% | 49.4% | 52.1% |
+| `small_c` against `small_c_b` (N) | 1 | 51.1% [49.4, 52.7] | 48.3% | 49.4% | 50.1% | 56.3% |
+| `small_c_facts` against `small_c_facts_b` | 1 | 55.4% [53.7, 57.0] | 57.9% | 55.6% | 52.6% | 55.4% |
+| `small_c_mem` against `small_c_mem_b` | 1 | 52.9% [51.3, 54.5] | 60.9% | 44.2% | 51.1% | 55.4% |
+
+Each run against the two baselines: `small_c_mem` 55.2%, `small_c_facts` 51.7%, `small_c_mem_b` 50.7%,
+`small_c_facts_b` 48.6%. Each run against the other five, as an average of its five pairings: `small_c_mem` 53.5%,
+`small_c_facts` 52.5%, `small_c_mem_b` 49.7%, `small_c` 49.2%, `small_c_b` 48.3%, `small_c_facts_b` 46.8%.
+
+**By the rule:**
+- **The facts arm: neither.** The flip rate is under 1%, so it doesn't use the top card. Both its intervals reach 50%
+  or below (`dmir_terror`'s lies below 50%), so it doesn't pay.
+- **The memory arm: pays, by the letter.** Its pooled interval lies wholly above 50% + N (51.1%). But the gain rests
+  on one run (55.2% against 50.7%), and on `dmir_terror` it loses to the baselines (46.2%).
+- **The spread.** Each kind's two runs differ by more than the arms differ from the baselines (the two facts runs
+  55.4%, the two memory runs 52.9%), so a single pair of runs per kind can't separate an arm's effect from the luck of
+  one run.
+
+**The owner's reading (2026-12-30):** not a clear indicator of strength in any direction. No decision yet on the
+record, the facts arm or the auxiliary targets; first a look at how the six play (below).
+
+**The mulligan probe** (`validation/mulligan_audit.py`'s sampled hands, 200 per land count; `mulligan_probe_<run>.txt`):
+every run's `mono_red_rally` and `rakdos_madness` mulligan 80 to 100% of no-land hands on the play, but
+`dmir_terror`'s keep most of them (0 to 44%; `small_c_b`'s never mulligans one), and `elves` vary from 36% to 93%.
+Counting `elves`' land fetchers (Generous Ent, Sagu Wildling) as lands doesn't explain its keeps
+(`mulligan_probe_elves_functional.txt`). Every run mulligans more on the draw than on the play.
+
+### How the six play (owner, 2026-12-30)
+
+Asked before deciding what follows the readouts.
+- **Replays:** each agent's round robin of 20 games (each deck plays 8), on the same seeds for every agent, with its
+  training stats, on the replay site since 2026-12-30 (webapp `c7aac28`, by `logs/test_c_2026-12-28/publish_replays.py`).
+- **Mana and timing** (`logs/test_c_2026-12-28/play_patterns.py`, its output `play_patterns.json` and the page
+  `play_patterns.html`): each agent's four decks play every ordered deck pairing within that agent, 250 greedy games
+  each, 4,000 games an agent, every agent dealt the same hands. Measured, per deck and agent:
+  - **The mana each player could make at the start of the end step of each of its own turns,** every land and mana
+    creature counted as if untapped (owner): a land at what its mana ability makes (Rakdos Carnarium 2), Llanowar and
+    Fyndhorn Elves 1, Priest of Titania one per Elf on both battlefields, Quirion Ranger +1. A game that ends before a
+    turn's end step adds nothing for that turn or later.
+  - **Instant-speed plays made at sorcery speed:** every instant cast and every instant-speed activated ability, by
+    whether it was played on the controller's own turn, in a main phase, with an empty stack. Madness casts are left
+    out (owner). The per-card split is kept in the JSON, not displayed (owner).
+
+  Done on 2026-12-30 (24,000 games, 40 minutes on 12 workers). What it shows:
+  - **Mana: the agents hardly differ, but for `elves`.** In `dmir_terror`, `mono_red_rally` and `rakdos_madness`, the
+    six agents' means lie within 0.3 mana of each other at every turn (on the play at turn 4: 3.31 to 3.46, 2.80 to
+    3.02 and 3.54 to 3.67). `dmir_terror` starts with 0.90 to 0.94 on the play at turn 1: 6 to 10% of its games have
+    no land by the first end step, in line with its kept no-land hands. In `elves` the agents part from turn 4: at
+    turn 5 on the play, 8.0 to 9.2, `small_c_b` highest (3.6 lands and 3.9 from Priest of Titania against the others'
+    3.2 to 3.4 and 3.0 to 3.4).
+  - **Instant-speed plays: most come on the player's own turn, before its main phase.** Strict sorcery speed is 8% to
+    38% of each deck and agent's instant-speed plays, but on their own turn with an empty stack, in any step, it is 52%
+    to 79%. The largest block is their own upkeep or draw step with nothing on the stack: 33% to 49% of each deck's
+    plays, pooled over the agents. On the opponent's turn: 21% to 26% of `dmir_terror`'s plays, 5% to 19% of
+    `elves`', 0% to 7% of the red decks'. The six agents show the same pattern.
+
 ## Between the batch and the launch
 
 Done on 2026-12-28, after the deviation agent's last commit (`1662ec3`, engine `90d6358`):
@@ -194,15 +272,31 @@ Done on 2026-12-28, after the deviation agent's last commit (`1662ec3`, engine `
    5k games per deck), then **the health gate** (`../METHODOLOGY.md`: `report_metrics.py --gate` and
    `unit_health.py`), then on a pass `--lean 464`. The facts arm is a new architecture. The memory arm passed its gate
    on 2026-12-26, on older code; gating it again costs only the pause, since its two parts are one run.
+   **Both passed on 2026-12-28** (`logs/test_c_2026-12-28/`: `queue.log`, `unit_health_gate_*.json`), pooled over the
+   decks at about 5k games a deck:
+
+   | Check | Limit | `small_c_facts` | `small_c_mem` |
+   |---|---|---|---|
+   | Mean KL per update | at most 0.010 | 0.0079 | 0.0087 |
+   | Critic explained variance | at least 0.69 | 0.798 | 0.730 |
+   | NaN rows | none | 0 | 0 |
+   | Near-inactive last-layer feed-forward units | at most 10% | 0.0% | 0.0% (memory block 0.8%) |
+   | Saturated trunk units | at most 10% | 0.0% | 0.2% |
+
+   Per deck, shown and not ruled on: `small_c_mem`'s `mono_red_rally` has KL 0.0104 and explained variance 0.612
+   (the baselines' own sat at 0.65 to 0.69 there). The first parts took 44 s an iteration (facts) and 54 s (memory).
+   The second parts ended at 03:23 (facts) and 10:08 (memory) on 2026-12-29.
 4. **`small_c`**, **`small_c_b`**, **`small_c_facts_b`**, **`small_c_mem_b`** (`--lean 520` each), one at a time; the
-   baselines need no gate, being the recipe the v2 baselines trained.
+   baselines need no gate, being the recipe the v2 baselines trained. **Done:** `small_c` ended at 16:01 on
+   2026-12-29, `small_c_b` at 22:13, `small_c_facts_b` at 04:46 on 2026-12-30, `small_c_mem_b` at 12:29.
 5. **Readouts:** the sensitivity script (about 1 hour) and the fifteen `compare_arms` pairings (54,000 games, about 7
-   to 9 hours on 12 workers).
-6. **Write-up:** this document's Results, LEDGER, STATUS, ROADMAP.
+   to 9 hours on 12 workers). **Done** from 12:29 to 14:32 on 2026-12-30: about 7 minutes a pairing, far under the
+   estimate. Every pairing played its 3,600 games, none without a winner.
+6. **Write-up:** this document's Results, LEDGER, STATUS, ROADMAP. **Done 2026-12-30.**
 
 - **Time:** a facts run took 47 s an iteration on 2026-12-28, so about 6.8 h a run; a baseline somewhat less; a
   memory run about 8.8 h, if it keeps the 1.29 times the memory arm's gate measured. So about 43 h of training, about
-  two days, plus the readouts.
+  two days, plus the readouts. It took 40 h 19 min, 20:10 on 2026-12-28 to 12:29 on 2026-12-30.
 - **While a run trains,** nothing the runs import changes in the main checkout ([main checkout, not worktrees]).
 
 ## Implementation, file by file

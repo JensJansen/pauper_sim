@@ -24,15 +24,20 @@ Where things stand. Update it when any of these change.
 - **Test C, the facts handed over** (owner, 2026-12-28): `experiments/2026-12-28_injected_facts.md`. The facts arm
   (`small_c_facts`, `small_c_facts_b`) is handed three of the record's facts; two new baselines (`small_c`,
   `small_c_b`) and two memory runs (`small_c_mem`, `small_c_mem_b`) train beside it, all six on the fixed engine at 12
-  workers with 8 games in flight, then all six are compared each against each.
-- **Next:** test C's readouts and write-up, then new reference agents frozen from `small_c` and `small_c_b`. Later:
-  the memory arm's write-up, the behavior probes on the leagues and the auxiliary targets' design.
-- **Running:** test C's six runs (`logs/test_c_2026-12-28/`: `queue_gate.sh`, then `queue_rest.sh`, both logging
-  to `queue.log`): the two arms' first parts and their health gates, then the rest, about 43 h in all.
-- **Replay site** (owner, 2026-12-26; a lean run publishes nothing itself): round robins of 20 games each, on the same
-  seeds, so every set deals the same hands and only the agents' play differs. The two baselines' since 2026-12-26; the
-  memory arm's run 1 (`small_v2_mem`), with its training stats, since it ended (webapp `fc05cae`, by
-  `logs/memory_2026-12-25/publish_replays.py`).
+  workers with 8 games in flight, then all six are compared each against each. Trained and read out by 2026-12-30:
+  the facts arm neither uses the top card (flips 0.69% of decisions) nor pays (SS 50.1% [49.3, 50.9] against the
+  baselines); the memory arm pays by the rule's letter (52.9% [52.1, 53.8]), on one of its two runs, and loses on
+  `dmir_terror`. Each kind's two runs differ by as much as the arms do. The owner's reading (2026-12-30): no clear
+  indicator of strength in any direction; before deciding, a look at how all six play (the plan's Results).
+- **Next:** the owner's decision on what follows test C, after the look at how the six play; new reference agents
+  frozen from `small_c` and `small_c_b`. Later: the memory arm's write-up, the behavior probes on the leagues and the
+  auxiliary targets' design.
+- **Running:** nothing. Test C's training ran from 20:10 on 2026-12-28 to 12:29 on 2026-12-30, its readouts to 14:32,
+  and the play analysis (`logs/test_c_2026-12-28/play_patterns.py`, 24,000 games) on 2026-12-30.
+- **Replay site** (owner; a lean run publishes nothing itself): round robins of 20 games each, on the same seeds, so
+  every set deals the same hands and only the agents' play differs. Test C's six agents, with their training stats,
+  since 2026-12-30 (webapp `c7aac28`, by `logs/test_c_2026-12-28/publish_replays.py`). The void agents' sets were
+  deleted on 2026-12-28 (webapp `e29818e`).
 - **Scope:** the 4-deck small league (`training_configs/small_league.json`: rakdos_madness, dmir_terror, elves,
   mono_red_rally).
 - **Recipe:** v2 (`training_configs/small_v2.json`). The learning rate falls linearly from 2e-4 to 2e-5 over the run
@@ -41,8 +46,8 @@ Where things stand. Update it when any of these change.
 - **Probe suite:** `data/probe_states/small_league`, recorded again on 2026-12-28 (owner) from a retrained
   `small_probe_seed` (now in `archive/checkpoints/`), on the deviation batch's engine: the 2026-12-24 suite's token
   rows were 352 wide and the new encoder takes 354. 80 games a deck, 1,475 to 2,914 probe decisions each.
-- **Baselines:** none at present. `small_c` and `small_c_b` become the frozen reference agents when they finish (the
-  v2 set's record: `experiments/2026-12-24_v2_baselines.md`).
+- **Baselines:** none frozen at present. `small_c` and `small_c_b` (finished 2026-12-29) are to become the frozen
+  reference agents (the v2 set's record: `experiments/2026-12-24_v2_baselines.md`).
 - **Rules deviations:** every one found, D-01 onward, is a row of `engine/tests/oracle/REPORT.md`: fixed,
   authorized, unauthorized or open. None is unauthorized or open since the deviation batch (2026-12-28,
   `experiments/2026-12-28_deviation_batch.md`).

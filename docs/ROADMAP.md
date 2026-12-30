@@ -11,11 +11,14 @@ its result becomes a line in `LEDGER.md`. Citations such as R12 G5 are the docum
 2. **Where the record fails: interpretation or use** (owner, 2026-12-27). Tests A and B ran on 2026-12-27 and 28: a
    fresh reader of the arm's design learns the record's facts (B, a complete success by the owner's ruling), and the
    trained arm's reader holds none of them (A). So the record fails at interpretation, by training, not by design.
-   Still to run: test C, whether an agent handed the facts already interpreted uses them and gains SS. Designed and
-   built 2026-12-28 (`experiments/2026-12-28_injected_facts.md`): six runs, two baselines, two facts runs and two
-   memory runs, all compared each against each, on the engine after the deviation batch (owner, 2026-12-28); training
-   since 2026-12-28. Record of A and B: `experiments/2026-12-27_record_interpretation.md` (their code removed
-   2026-12-28, owner; in history at `8ecdb02`).
+   Test C asked whether an agent handed the facts already interpreted uses them and gains SS
+   (`experiments/2026-12-28_injected_facts.md`): six runs, two baselines, two facts runs and two memory runs, all
+   compared each against each, on the engine after the deviation batch, trained and read out by 2026-12-30. The facts
+   arm neither uses the top card nor pays (SS 50.1% [49.3, 50.9]); the memory arm pays by the rule's letter (52.9%
+   [52.1, 53.8]) on one of its two runs, and loses on `dmir_terror`; each kind's two runs differ by as much. The
+   owner's reading (2026-12-30): no clear indicator of strength in any direction. **Waiting on the owner's decision,**
+   after a look at how all six play (the plan's Results, How the six play). Record of A and B:
+   `experiments/2026-12-27_record_interpretation.md` (their code removed 2026-12-28, owner; in history at `8ecdb02`).
 3. **Teach the agent to read its record: auxiliary targets** (owner, 2026-12-24: the opponent's hand, the experiment
    after the memory record; owner, 2026-12-27: widened to a training mechanism for reading the record). The true
    hand, and every other label below, is a training label only, never an input.
@@ -73,10 +76,6 @@ is void (the phase input, the action table and the encoder all changed); the old
 and test C's six runs started after that (`experiments/2026-12-28_injected_facts.md`, Between the batch and the
 launch).
 
-- **The policy-movement probe suite** (`data/probe_states/small_league/`) no longer loads: the batch changed all four
-  decks' action tables, so `evaluation.probe.load_probe` refuses every file (checked 2026-12-28). Until it is
-  recorded again (a throwaway league, `small_probe_seed.json`), no run's policy movement can be read.
-
 ## Not scheduled
 
 Deferred by the owner, or with nothing measured pointing at them yet:
@@ -109,6 +108,11 @@ Deferred by the owner, or with nothing measured pointing at them yet:
   coverage gate and the `ancient_stirrings` and `surveil` cases of `test_l2_hidden_symmetry.py`'s library-decision
   check are skipped under that corpus; the full suite still runs them. Fix: a corpus that reaches them (more sweep
   games, a deck with those cards, or scripted frames).
+- **Train on the CPU and the GPU together** (owner, 2026-12-28). Training uses the CPU alone: 12 collection workers
+  with 8 games in flight each, and the PPO update, share its 6 cores (12 threads), fully loaded. The GPU (an RTX 5060
+  Ti, 16 GB) is concretely slower for this work, but it adds volume: some workers on the CPU and some on the GPU
+  would raise the total. Not yet designed; a change of collection would need P7's kind of A/B check (SS against an
+  unchanged run) before a batch uses it.
 - **Owner's wishlist, not yet designed:** sideboarding managed by the agent; a protocol for dropping a new deck into a
   trained league; a harness for playing against the agents.
 
