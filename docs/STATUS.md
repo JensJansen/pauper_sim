@@ -31,14 +31,17 @@ Where things stand. Update it when any of these change.
   indicator of strength in any direction; before deciding, a look at how all six play (the plan's Results).
 - **Next:** holds, the next planned improvement (owner, 2026-12-30; `ROADMAP.md` item 3,
   `experiments/2026-12-30_holds.md`): the agent passes with a plan instead of deciding at every priority window.
-  Agent-side, off by default, so every existing agent stays valid (owner). The design accepted by the owner
-  (2026-12-30); step 1 done; the build done and checked (2026-12-30); then the runs `small_hold` and `small_hold_b`. Still open: the owner's decision on the record after test C; new reference
+  Agent-side, off by default, so every existing agent stays valid (owner). Both runs, `small_hold` and
+  `small_hold_b`, trained and read out by 2026-12-31 10:28 (the plan's Results): the mechanism works as built (the
+  upkeep habit gone, those plays moved to the main phase, 41 to 56% of priority windows asked), and strength is level
+  with the baselines (pooled SS 49.4% [48.5, 50.2]), except `dmir_terror`, which loses (45.3% [43.7, 47.0]), as test
+  C's arms did there. **Waiting for the owner's verdict.** Still open: the owner's decision on the record after test C; new reference
   agents frozen from `small_c` and `small_c_b`. Later: the memory arm's write-up, the behavior probes on the leagues
   and the auxiliary targets' design.
-- **Running:** the holds queue (`logs/holds_2026-12-30/queue_rest.sh`), since 22:51 on 2026-12-30: `small_hold`'s
-  second part (`--lean 464`, about 5 h), then `small_hold_b` (`--lean 520`, about 5.5 h). `small_hold`'s first part
-  (22:10 to 22:45) passed the health gate (KL 0.0081, EV 0.745, no NaN rows, no inactive or saturated units, 0.89 x
-  the baselines' iteration time), and the owner had said to go on if it looked healthy. The holds plan's step 1, the defer-upkeep probe on test C's six agents, ran 20:47 to 21:22
+- **Running:** the deferred eval cleanup (owner, 2026-12-31: one subagent; a refactor that changes no behavior),
+  since 10:31 on 2026-12-31. The holds runs trained 2026-12-30 22:10 to 2026-12-31 09:43 (`small_hold` in two
+  parts, the health gate passed between them: KL 0.0081, EV 0.745, no NaN rows, no inactive or saturated units, 0.89 x
+  the baselines' iteration time), their readouts to 10:28. The holds plan's step 1, the defer-upkeep probe on test C's six agents, ran 20:47 to 21:22
   on 2026-12-30: no measurable cost of the upkeep habit (+0.6 points, 95% −0.4 to +1.6). Test C's training ran from 20:10 on 2026-12-28 to 12:29 on 2026-12-30, its readouts to 14:32,
   and the play analysis (`logs/test_c_2026-12-28/play_patterns.py`, 24,000 games) on 2026-12-30.
 - **Replay site** (owner; a lean run publishes nothing itself): round robins of 20 games each, on the same seeds, so

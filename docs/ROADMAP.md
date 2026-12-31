@@ -34,6 +34,8 @@ its result becomes a line in `LEDGER.md`. Citations such as R12 G5 are the docum
    - **Then:** the build (the design accepted by the owner; built and checked 2026-12-30), and two runs, `small_hold` and
      `small_hold_b`, against `small_c` and `small_c_b`; the owner judges the result. Plan:
      `experiments/2026-12-30_holds.md`.
+   - **Done 2026-12-31:** both runs and the readouts. The upkeep habit is gone and those plays moved to the main
+     phase; pooled SS 49.4% [48.5, 50.2], `dmir_terror` 45.3% [43.7, 47.0]. Waiting for the owner's verdict.
    - Cost: two to three days of work; about 14 hours of training.
 4. **Teach the agent to read its record: auxiliary targets** (owner, 2026-12-24: the opponent's hand, the experiment
    after the memory record; owner, 2026-12-27: widened to a training mechanism for reading the record). The true
