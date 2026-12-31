@@ -58,8 +58,11 @@ Where things stand. Update it when any of these change.
     windows are still asked;
   - missed land drops are mixed against `small_c` at the same age.
 
-  Its second part (`--lean 464`) has run from 13:30, then `small_hold_b --lean 520`, about 11 hours in all
-  (`logs/holds_v2/queue.log`). The deferred eval cleanup (owner, 2026-12-31: one subagent; a refactor that changes no
+  Its second part (`--lean 464`) has run from 13:30, to about 18:20 (`logs/holds_v2/queue.log`). Its readouts follow
+  on `small_hold` alone: SS against both baselines, play patterns, the core probe and timelines. **`small_hold_b` is
+  deferred** (owner, 2026-12-31: no time to finish it today; "we'll do it later"). Launch it later with
+  `python analysis/eval/run_lr_decay.py --config ../training_configs/small_hold_b.json --lean 520 --lr-start 2e-4
+  --lr-end 2e-5 --decay-games 49920`. The deferred eval cleanup (owner, 2026-12-31: one subagent; a refactor that changes no
   behavior) was done on 2026-12-31:
   - three stale comments;
   - `evaluation.play.load`, `pool` and `load_live` made public, with `validation/_common.load_deck_net` folded into
