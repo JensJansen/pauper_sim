@@ -50,19 +50,18 @@ Where things stand. Update it when any of these change.
   v1's two agents are deleted, and the v2 runs reuse their names, `small_hold` and `small_hold_b`. Still open: the owner's decision on the record after test C; new reference
   agents frozen from `small_c` and `small_c_b`. Later: the memory arm's write-up, the behavior probes on the leagues
   and the auxiliary targets' design.
-- **Running:** holds v2's training. `small_hold`'s first part ran 12:45 to 13:24 on 2026-12-31 (v2 committed as
-  `11573e3`; v1's agents deleted), and the health gate passed at 13:29:
-  - KL 0.0080, EV 0.755, no NaN rows, no inactive or saturated units, 0.97 x the baselines' iteration time;
-  - the gate snapshot's timelines match the spec at every window;
-  - both hold rows are used, combat check-ins keep the hold 96 to 99% of the time, and 97 to 99.9% of priority
-    windows are still asked;
-  - missed land drops are mixed against `small_c` at the same age.
+- **Running:** nothing. Holds v2's first run, `small_hold`, trained 12:45 to 18:24 on 2026-12-31 (v2 committed as
+  `11573e3`; the gate passed at 13:29), and its readouts ran to 18:51 (`experiments/2026-12-31_holds_v2.md`,
+  Results):
+  - SS 54.1% [52.5, 55.7] against `small_c` and 54.1% [52.4, 55.7] against `small_c_b`, the largest margin of any
+    arm so far; `dmir_terror` is level;
+  - its holds are short: 96.5 to 98.8% of priority windows still asked;
+  - dmir's removal moved into the opponent's turn;
+  - no cost in land drops.
 
-  Its second part (`--lean 464`) has run from 13:30, to about 18:20 (`logs/holds_v2/queue.log`). Its readouts follow
-  on `small_hold` alone: SS against both baselines, play patterns, the core probe and timelines. **`small_hold_b` is
-  deferred** (owner, 2026-12-31: no time to finish it today; "we'll do it later"). Launch it later with
-  `python analysis/eval/run_lr_decay.py --config ../training_configs/small_hold_b.json --lean 520 --lr-start 2e-4
-  --lr-end 2e-5 --decay-games 49920`. The deferred eval cleanup (owner, 2026-12-31: one subagent; a refactor that changes no
+  One run only: **`small_hold_b` is deferred** (owner, 2026-12-31: "we'll do it later") and is the next step. Launch
+  it with `python analysis/eval/run_lr_decay.py --config ../training_configs/small_hold_b.json --lean 520 --lr-start 2e-4
+  --lr-end 2e-5 --decay-games 49920`, then `logs/holds_v2/readouts.sh` with `small_hold_b` added. The deferred eval cleanup (owner, 2026-12-31: one subagent; a refactor that changes no
   behavior) was done on 2026-12-31:
   - three stale comments;
   - `evaluation.play.load`, `pool` and `load_live` made public, with `validation/_common.load_deck_net` folded into
