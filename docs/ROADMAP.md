@@ -17,9 +17,25 @@ its result becomes a line in `LEDGER.md`. Citations such as R12 G5 are the docum
    arm neither uses the top card nor pays (SS 50.1% [49.3, 50.9]); the memory arm pays by the rule's letter (52.9%
    [52.1, 53.8]) on one of its two runs, and loses on `dmir_terror`; each kind's two runs differ by as much. The
    owner's reading (2026-12-30): no clear indicator of strength in any direction. **Waiting on the owner's decision,**
-   after a look at how all six play (the plan's Results, How the six play). Record of A and B:
-   `experiments/2026-12-27_record_interpretation.md` (their code removed 2026-12-28, owner; in history at `8ecdb02`).
-3. **Teach the agent to read its record: auxiliary targets** (owner, 2026-12-24: the opponent's hand, the experiment
+   after a look at how all six play (the plan's Results, How the six play); that look led to item 3. Record of A and
+   B: `experiments/2026-12-27_record_interpretation.md` (their code removed 2026-12-28, owner; in history at
+   `8ecdb02`).
+3. **Holds: the agent passes with a plan** (owner, 2026-12-30: the next planned improvement). The agents cast
+   instant-speed cards at the first window where they're legal (`rakdos_madness` casts 40% of its Bolts in its own
+   upkeep, before its draw, and 1% on the opponent's turn): each priority window is its own decision, and the reward
+   can't tell the windows apart. A hold network isn't asked where nothing happened: only in its own main phases, when
+   the opponent puts a spell or ability on the stack or attacks, on each resolution, when blockers are declared, and
+   at the opponent's
+   end step if it asked for it (the one new action). Agent-side only, nothing in `engine/` changes; holds are a
+   network option, off by default, so every existing agent loads and plays as before (owner, 2026-12-30).
+   - **Step 1** (done 2026-12-30): what the upkeep habit alone costs, `quality_probe.py --suite defer` on test C's
+     six agents. No measurable cost: passing in its own upkeep moves the pooled score +0.6 points (95% −0.4 to
+     +1.6) on the same deals.
+   - **Then:** the build (the design accepted by the owner; built and checked 2026-12-30), and two runs, `small_hold` and
+     `small_hold_b`, against `small_c` and `small_c_b`; the owner judges the result. Plan:
+     `experiments/2026-12-30_holds.md`.
+   - Cost: two to three days of work; about 14 hours of training.
+4. **Teach the agent to read its record: auxiliary targets** (owner, 2026-12-24: the opponent's hand, the experiment
    after the memory record; owner, 2026-12-27: widened to a training mechanism for reading the record). The true
    hand, and every other label below, is a training label only, never an input.
    - **Why.** The memory arm's record holds exact answers that the board doesn't, and the arm reads none of them. The
@@ -50,11 +66,11 @@ its result becomes a line in `LEDGER.md`. Citations such as R12 G5 are the docum
    - **Open with it.** A cheaper record reader, so the next runs cost less. For example: only the record query reads
      the record, not every card token; a shorter window; fewer kinds. And whether the GRU earns its place (Not
      scheduled, drop the GRU).
-4. **P5, explicit decision context.** Add a one-hot of the pending decision's kind to the scalars, and a token flag for
+5. **P5, explicit decision context.** Add a one-hot of the pending decision's kind to the scalars, and a token flag for
    the object it concerns. The agents currently infer the decision from their previous action: removing it drops
    `dmir_terror` to 4.3% (R12 G5).
    - Cost: about a day of work plus pin sign-off; about 15 hours to test.
-5. **P6, search headroom pilot.** A value-guided search needs a critic that reads life, which P1 gave it.
+6. **P6, search headroom pilot.** A value-guided search needs a critic that reads life, which P1 gave it.
    - Cost: 3 to 5 days of work; about 7 hours for 200 games.
 
 ## Open decisions

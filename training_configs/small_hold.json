@@ -1,0 +1,8 @@
+{
+  "_note": "The holds arm, first run (docs/experiments/2026-12-30_holds.md; owner, 2026-12-30): small_c.json exactly, plus one encoder key: holds true, so each seat of the network passes priority with a plan (rl.decision.holds): it is asked only in its own main phases, when the opponent puts a spell or ability on the stack or declares attackers, on each resolution, when a declare blockers step begins, and at the opponent's end step if it chose the one new action, \"Pass until the opponent's end step\", appended to its own copy of the deck table. A holds checkpoint carries the setting as a buffer (encoder.holds_on), and loaders read it back; every other network loads and plays as before. A new action space, so it passes the 5k-game health gate first (docs/METHODOLOGY.md): launch it in two parts, python analysis/eval/run_lr_decay.py --config ../training_configs/small_hold.json --lr-start 2e-4 --lr-end 2e-5 --decay-games 49920 with --lean 56 first, then --lean 464 once the owner has seen the gate's numbers.",
+  "extends": "small_c.json",
+  "league_name": "small_hold",
+  "encoder": {
+    "holds": true
+  }
+}

@@ -106,7 +106,9 @@ src/
       agent.py                 SeatAgent: per-seat dispatch (pregame -> mulligan
                                model, everything else -> DeckNetwork); a memory
                                network's per-seat record cache; a facts network's
-                               per-seat facts trackers.
+                               per-seat facts trackers; a hold network's per-seat holds.
+      holds.py                 Holds (docs/experiments/2026-12-30_holds.md): the hold row, one seat's
+                               hold and its wake check (which priority windows a hold network is asked at).
     training/                 The rollout loop and PPO update math.
       train.py                 collect_rollout + league opponent-pairing orchestration.
       ppo.py                   GAE + ppo_update.
@@ -159,7 +161,8 @@ src/
                            intervals), history.py (a league's archived snapshots
                            addressed by games trained), probe.py (policy-movement
                            probe; refuses memory and facts networks, whose decisions need the
-                           game record a probe set doesn't store), roundrobin.py (run_round_robin: a league's live
+                           game record a probe set doesn't store, and hold networks, whose action
+                           head is wider than a probe set's masks), roundrobin.py (run_round_robin: a league's live
                            agents round-robin, used by run_league --eval and the
                            validation round robins), verdicts.py (the shared "is it
                            still improving" rule: series verdicts + the per-tick
@@ -212,7 +215,9 @@ src/
                                cast window, unspent mana per game, Cleansing Wildfire's targets (own or
                                opponent's, indestructible or not); --suite full adds the override/ablation modes
                                (lethal, chump, aggro, sampled, nomem, nohidden, noprev) paired with mode none
-                               on the same seeds. A memory network reads its game record in every mode, a
+                               on the same seeds; --suite defer pairs defer_upkeep (pass at every priority
+                               decision in its own upkeep with an empty stack) with mode none the same way
+                               (docs/experiments/2026-12-30_holds.md, step 1). A memory network reads its game record in every mode, a
                                facts network its facts (nomem removes only the GRU's memory).
       facts_sensitivity.py     Does test C's facts arm use its facts (docs/experiments/2026-12-28_injected_facts.md,
                                readout 1): plays its dmir_terror against the baselines', and at each decision
@@ -243,7 +248,9 @@ training_configs/          Run-mechanics + league-identity JSON configs: `baseli
                            seeds the probe suite), and test C's six runs: `small_c.json` and `small_c_b.json`
                            (small_v2 at 12 workers with 8 games in flight), `small_c_facts.json` and
                            `small_c_facts_b.json` (the same, with `encoder.facts` on) and `small_c_mem.json`
-                           and `small_c_mem_b.json` (the same, with `encoder.memory` on).
+                           and `small_c_mem_b.json` (the same, with `encoder.memory` on); the holds test's
+                           `small_hold.json` and `small_hold_b.json` (small_c and small_c_b, with
+                           `encoder.holds` on).
 checkpoints/               Trained weights (gitignored; see below) + vocab.json (tracked).
 reference_agents/          Frozen agents, tracked: `<run>_<date>/<deck>/snapshot_<id>.pt` (each the deck
                            net with its mulligan net) and a MANIFEST.json of ages and sha256 hashes.
@@ -410,6 +417,18 @@ between decks but the card index mapping:
   (before FiLM and the activation). Its other parameters are a baseline's under the same seed, so a
   fresh facts network computes the baseline's function on any facts
   (`tests/unit/rl/model/test_facts_arch.py`). With facts off nothing is added.
+  **Holds.** With `holds: true` in the `encoder` key (docs/experiments/2026-12-30_holds.md), the
+  encoder builds no module: a `holds_on` buffer marks the network, and
+  `encoder_kwargs_from_state_dict` reads it back. `DeckNetwork` makes its action head and its
+  previous-action embedding one row wider, for the hold row ("Pass until the opponent's end
+  step"), and keeps the deck's Pass row index as a buffer (`hold_pass_row`); a fresh network
+  starts with the hold row a copy of Pass's and both log 2 lower (`init_hold_row`). Each seat of a
+  hold network passes priority without building anything (no legal mask, no tokens, no forward)
+  except in its own main phases, when the opponent puts a spell or ability on the stack or
+  declares attackers, on each resolution, when a declare blockers step begins, and at the
+  opponent's end step when it chose the hold row (`rl/decision/holds.py`). Its PPO entropy bonus subtracts
+  `log(m) * P(pass rows)` (m the legal pass rows), so its pass-or-act target is the baselines'.
+  With holds off nothing is added: every other network builds, loads and plays as before.
   **Counting.** Attention is a weighted mean, so identical cards add nothing to it: n
   copies would encode like one (6 Mountains = 1 Mountain). That is closed three ways,
   so the policy has the information however it prefers to read it: (1) every token
@@ -437,7 +456,9 @@ between decks but the card index mapping:
   scored against post-attention tokens). Both halves feed one combined
   softmax. **The fixed table's row order is load-bearing:** the action head
   has one logit per row, so reordering or relabelling rows (even at the same
-  length) silently scrambles every saved checkpoint.
+  length) silently scrambles every saved checkpoint. A hold network's
+  `SeatAgent` appends one row, the hold row, after the engine's rows, in its
+  own copy of the table; the engine's table is unchanged.
   `tests/component/action_space/test_action_table_order.py` pins it; regenerate its snapshot
   only for a deliberate change that retrains the affected decks. The trunk reads the "mine"
   summary (`summary_dim`, plus `memory_dim` for a memory network) and the scalars (for a facts
@@ -758,7 +779,8 @@ under "Evaluating agents"). Each cadence point:
   top-1 agreement, entropy, and two scale references (snapshots one interval
   apart; a random net). Skipped without `probe_states_dir`, and for a deck with no probe file. Metrics:
   `policy_movement`, `policy_scale`. A memory or facts network can't be probed this way (a probe state
-  carries no game record): the probe raises, and the check logs the error and training goes on.
+  carries no game record), nor a hold network (its action head is one row wider than a probe state's mask): the probe
+  raises, and the check logs the error and training goes on.
 - `progress_indicator` prints a banner and records `kind=progress_indicator`:
   the pooled score of the current agents against their own ~0.6x-age selves
   (at least 10k games old), and how far the policy has moved from them as a

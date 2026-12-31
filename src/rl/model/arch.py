@@ -19,6 +19,11 @@ The facts arm (SetTransformer(facts=True), test C) builds nothing here: the
 flag tells rl.decision.agent.SeatAgent to append the seat's facts
 (rl.model.facts) to its scalar features and rl.model.deck.DeckNetwork to read
 them.
+
+Holds (SetTransformer(holds=True), docs/experiments/2026-12-30_holds.md) build
+nothing here either: the flag tells rl.model.deck.DeckNetwork to add the hold
+row to its action head and rl.decision.agent.SeatAgent to keep each seat's hold
+(rl.decision.holds).
 """
 
 import contextlib
@@ -82,7 +87,8 @@ def encoder_kwargs_from_state_dict(state_dict):
     record_tokens.SCHEMA_HASH, or this raises ValueError: a renamed or reordered record vocabulary would otherwise load
     silently with a different meaning.
 
-    A facts encoder's state_dict also holds facts_on (SetTransformer's docstring): then the kwargs carry facts=True."""
+    A facts encoder's state_dict also holds facts_on (SetTransformer's docstring): then the kwargs carry facts=True, and
+    a hold encoder's holds_on: then they carry holds=True."""
     d_model = state_dict["encoder.embedding.weight"].shape[1]
     n_layers = 0
     while f"encoder.encoder.layers.{n_layers}.linear1.weight" in state_dict:
@@ -92,6 +98,8 @@ def encoder_kwargs_from_state_dict(state_dict):
               "dim_feedforward": state_dict["encoder.encoder.layers.0.linear1.weight"].shape[0]}
     if "encoder.facts_on" in state_dict:
         kwargs["facts"] = True
+    if "encoder.holds_on" in state_dict:
+        kwargs["holds"] = True
     if "encoder.memory_schema" not in state_dict:
         return kwargs
     schema = int(state_dict["encoder.memory_schema"])
@@ -182,10 +190,17 @@ class SetTransformer(nn.Module):
     features and rl.model.deck.DeckNetwork to read them (facts_dim =
     FACT_KINDS * vocab_size columns after the scalars). Saved as a buffer
     (facts_on), so encoder_kwargs_from_state_dict reads it back. With
-    facts=False nothing is registered."""
+    facts=False nothing is registered.
+
+    HOLDS (holds=True: rl.decision.holds). No module: the flag tells
+    rl.model.deck.DeckNetwork to add the hold row and
+    rl.decision.agent.SeatAgent to keep each seat's hold. Saved as a buffer
+    (holds_on), read back as facts_on is. With holds=False nothing is
+    registered."""
 
     def __init__(self, vocab_size, d_model=64, n_heads=4, n_layers=2, dim_feedforward=128, dropout=0.0,
-                 memory=False, memory_events=512, memory_kinds=DEFAULT_MEMORY_KINDS, facts=False):
+                 memory=False, memory_events=512, memory_kinds=DEFAULT_MEMORY_KINDS, facts=False,
+                 holds=False):
         super().__init__()
         self.embedding = nn.Embedding(vocab_size, d_model, padding_idx=0)
         self.input_proj = nn.Linear(d_model + TOKEN_FEATURE_DIM, d_model)
@@ -215,6 +230,9 @@ class SetTransformer(nn.Module):
         self.facts_dim = FACT_KINDS * vocab_size if facts else 0  # the facts block after the scalar features
         if facts:  # a buffer, not a module: no parameter and no RNG draw, so the modules above are a baseline's
             self.register_buffer("facts_on", torch.tensor(True))
+        self.holds = bool(holds)
+        if holds:  # a buffer, as facts_on
+            self.register_buffer("holds_on", torch.tensor(True))
         if not memory:
             return
         # Registered only here, after every module above, so a memory=False encoder is the baseline's exactly.

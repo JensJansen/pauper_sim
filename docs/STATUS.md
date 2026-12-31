@@ -29,10 +29,14 @@ Where things stand. Update it when any of these change.
   baselines); the memory arm pays by the rule's letter (52.9% [52.1, 53.8]), on one of its two runs, and loses on
   `dmir_terror`. Each kind's two runs differ by as much as the arms do. The owner's reading (2026-12-30): no clear
   indicator of strength in any direction; before deciding, a look at how all six play (the plan's Results).
-- **Next:** the owner's decision on what follows test C, after the look at how the six play; new reference agents
-  frozen from `small_c` and `small_c_b`. Later: the memory arm's write-up, the behavior probes on the leagues and the
-  auxiliary targets' design.
-- **Running:** nothing. Test C's training ran from 20:10 on 2026-12-28 to 12:29 on 2026-12-30, its readouts to 14:32,
+- **Next:** holds, the next planned improvement (owner, 2026-12-30; `ROADMAP.md` item 3,
+  `experiments/2026-12-30_holds.md`): the agent passes with a plan instead of deciding at every priority window.
+  Agent-side, off by default, so every existing agent stays valid (owner). The design accepted by the owner
+  (2026-12-30); step 1 done; the build done and checked (2026-12-30); then the runs `small_hold` and `small_hold_b`. Still open: the owner's decision on the record after test C; new reference
+  agents frozen from `small_c` and `small_c_b`. Later: the memory arm's write-up, the behavior probes on the leagues
+  and the auxiliary targets' design.
+- **Running:** nothing. The holds plan's step 1, the defer-upkeep probe on test C's six agents, ran 20:47 to 21:22
+  on 2026-12-30: no measurable cost of the upkeep habit (+0.6 points, 95% −0.4 to +1.6). Test C's training ran from 20:10 on 2026-12-28 to 12:29 on 2026-12-30, its readouts to 14:32,
   and the play analysis (`logs/test_c_2026-12-28/play_patterns.py`, 24,000 games) on 2026-12-30.
 - **Replay site** (owner; a lean run publishes nothing itself): round robins of 20 games each, on the same seeds, so
   every set deals the same hands and only the agents' play differs. Test C's six agents, with their training stats,

@@ -28,7 +28,7 @@ Tests A and B showed the arm's reader can learn the record's facts, and that win
 asks whether the facts are worth anything to strength.
 - **The test.** An agent is handed the facts already interpreted, as a perfect reader would deliver them, and trained
   as the baselines are.
-  - **If it gains nothing,** no reader would, and the auxiliary targets (`../ROADMAP.md` item 3) can't raise strength
+  - **If it gains nothing,** no reader would, and the auxiliary targets (`../ROADMAP.md`, Teach the agent to read its record) can't raise strength
     through these facts.
   - **If it gains,** the auxiliary targets are worth building.
 - **`dmir_terror` comes first** (owner, 2026-12-28). Its top card after Brainstorm is the cleanest of the facts, and it
@@ -160,7 +160,7 @@ pay when both reach down to 50% or below; anything else goes to the owner. **Fac
 judged: its pooled and `dmir_terror` intervals, read beside the three kinds' own spreads.
 
 **What C says**, read with A and B:
-- **Pays:** reading the record is worth building. The auxiliary targets come next (ROADMAP item 3).
+- **Pays:** reading the record is worth building. The auxiliary targets come next (ROADMAP, Teach the agent to read its record).
 - **Uses but doesn't pay:** the agents act on the facts, and the facts don't win at this level.
 - **Neither:** the record comes out of the agent. The engine's record stays.
 - **The memory runs** say whether the memory arm, retrained on today's recipe, still trails its baselines (it scored

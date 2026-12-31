@@ -19,6 +19,7 @@ U = "tests/unit"
 AP = "tests/component/agent_pipeline"
 TEST_PATHS = [
     f"{U}/rl/model/test_facts.py", f"{U}/rl/model/test_facts_arch.py", f"{AP}/test_facts_agent.py",
+    f"{U}/rl/decision/test_holds.py", f"{AP}/test_holds_agent.py",
     f"{U}/rl/training/test_ppo_math.py", f"{U}/rl/training/test_ppo_padding.py", f"{U}/rl/training/test_ppo_chunking.py",
     f"{U}/rl/training/test_rollout_parallel_boundary.py",
     f"{U}/rl/league/test_pfsp_reference.py", f"{U}/rl/league/test_schedules_properties.py",
@@ -64,9 +65,9 @@ MUTATIONS = [
     (PPO, "value_loss_c = (((values_pred - ret_mb) ** 2) * valid).sum() / n_valid", "value_loss_c = (((values_pred - ret_mb) ** 2) * valid).sum() / valid.numel()",
      "the value loss is diluted by padding"),
     (PPO, "entropy_c = (dist.entropy() * valid).sum() / n_valid", "entropy_c = dist.entropy().mean()", "the entropy mean includes padded steps"),
-    (PPO, "loss = policy_loss_c + vf_coef * value_loss_c - ent_coef * entropy_c", "loss = policy_loss_c + vf_coef * value_loss_c + ent_coef * entropy_c",
+    (PPO, "loss = policy_loss_c + vf_coef * value_loss_c - ent_coef * bonus_c", "loss = policy_loss_c + vf_coef * value_loss_c + ent_coef * bonus_c",
      "the entropy bonus has the wrong sign"),
-    (PPO, "loss = policy_loss_c + vf_coef * value_loss_c - ent_coef * entropy_c", "loss = policy_loss_c + value_loss_c - ent_coef * entropy_c", "vf_coef is ignored"),
+    (PPO, "loss = policy_loss_c + vf_coef * value_loss_c - ent_coef * bonus_c", "loss = policy_loss_c + value_loss_c - ent_coef * bonus_c", "vf_coef is ignored"),
     (PPO, "torch.nn.utils.clip_grad_norm_(all_params, max_grad_norm)", "pass", "gradient clipping removed"),
     (PPO, "float(epoch_kl_sum) / epoch_kl_n > target_kl", "float(epoch_kl_sum) / epoch_kl_n < target_kl", "the KL early stop fires when the policy moved LITTLE"),
     (PPO, "if target_kl is not None and epoch_kl_n and", "if False and", "the KL early stop never fires"),
@@ -141,7 +142,7 @@ MUTATIONS = [
     # --- agent runtime, mulligan, evaluation ---
     ("rl/decision/agent.py", "out[n_fixed:n_fixed + len(ptr)] = torch.as_tensor(ptr, dtype=torch.bool, device=device)", "out[n_fixed + 1:n_fixed + 1 + len(ptr)] = torch.as_tensor(ptr, dtype=torch.bool, device=device)",
      "the padded mask shifts every pointer slot by one"),
-    ("rl/decision/agent.py", "return action_idx < len(fixed_table) and fixed_table[action_idx][0] == \"Pass\"", "return fixed_table[action_idx][0] == \"Pass\"", "a pointer index is looked up in the fixed table"),
+    ("rl/decision/agent.py", "return action_idx < len(fixed_table) and fixed_table[action_idx][0] in holds_mod.PASS_LABELS", "return fixed_table[action_idx][0] in holds_mod.PASS_LABELS", "a pointer index is looked up in the fixed table"),
     ("rl/model/mulligan.py", "q_taken = q.gather(1, actions.unsqueeze(1)).squeeze(1)", "q_taken = q.max(-1).values",
      "the mulligan update fits the largest Q, not the choice taken"),
     (ST, "return (centre - half, centre + half)", "return (centre - half, centre + 2 * half)", "the Wilson interval's upper bound is too wide"),
@@ -154,7 +155,7 @@ MUTATIONS = [
     # --- the memory record: the agent's per-seat cache, the record switch, the worker transfer (2026-12-26) ---
     ("rl/decision/agent.py", '        self.cursor = len(record_log)\n', '',
      'the cursor never advances: events are read again'),
-    ("rl/decision/agent.py", '        self.record = {}\n\n    def decide', '\n    def decide',
+    ("rl/decision/agent.py", '        self.record = {}\n        self.holds = {}\n\n    def decide', '        self.holds = {}\n\n    def decide',
      'reset() keeps the record caches'),
     ("rl/decision/agent.py", 'lo, hi = (int(i) for i in window(tape, tape.n_events, enc.memory_events))', 'lo, hi = 0, tape.n_tokens',
      'the window is ignored'),
@@ -233,4 +234,19 @@ MUTATIONS = [
      'the facts block is split one column early'),
     ("rl/model/arch.py", '            self.register_buffer("facts_on", torch.tensor(True))', '            pass',
      'facts_on is not registered: a loader rebuilds a facts network without its facts'),
+    # --- holds (docs/experiments/2026-12-30_holds.md) ---
+    ("rl/decision/holds.py", 'self.mode == OPEN or new_item or resolved:', 'self.mode == OPEN or resolved:',
+     "an opponent's spell on the stack wakes no one"),
+    ("rl/decision/holds.py", 'self.mode == OPEN or new_item or resolved:', 'self.mode == OPEN or new_item:',
+     "a resolution wakes no one"),
+    ("rl/decision/holds.py", "            self.mode = OPEN", "            pass", "casting leaves the hold in force"),
+    ("rl/decision/holds.py", "self.step, self.seen = (state.turn_number, phase), tuple(state.stack)",
+     "self.step, self.seen = (state.turn_number, phase), ()", "an opponent's spell already seen wakes again"),
+    ("rl/decision/holds.py", "bool(state.players[state.turn_player_idx].attackers)", "bool(state.attackers)",
+     "the opponent's attackers are read off the priority holder"),
+    (PPO, "                if net.encoder.holds:\n", "                if True:\n", "the entropy correction applied to a baseline network"),
+    (AG, "        if hold.wants(state, seat):\n            return None", "        if True:\n            return None",
+     "a held window builds a decision"),
+    (AG, "            self.holds[seat].chose(", "            (lambda label: None)(",
+     "a choice leaves the hold where it was"),
 ]

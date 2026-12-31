@@ -45,12 +45,15 @@ def _recording(cls):
     return Rec
 
 
-@pytest.mark.parametrize("memory", [False, True], ids=["baseline", "memory"])
-def test_mode_none_plays_exactly_like_seat_agent(world, memory):
+@pytest.mark.parametrize("kind", ["baseline", "memory", "holds"])
+def test_mode_none_plays_exactly_like_seat_agent(world, kind):
     net, decklist, ctx = world
-    if memory:
+    if kind != "baseline":
         torch.manual_seed(1)
-        net = league_runner.build_deck_net(ctx[0].size, len(ctx[1]), (8, 8), {**ENC, "memory": True}).eval()
+        net = league_runner.build_deck_net(ctx[0].size, len(ctx[1]), (8, 8), {**ENC, kind: True}).eval()
+        if kind == "holds":
+            from rl.decision.holds import pass_index
+            net.init_hold_row(pass_index(ctx[1]))
     runs = []
     for cls in (SeatAgent, qp.ProbeAgent):
         rec = _recording(cls)
@@ -76,18 +79,41 @@ def test_the_summary_has_every_metric(world):
         assert q["critic_life_response"]["mean"] is None or q["critic_life_response"]["n"] > 0
 
 
-def test_the_full_suite_pairs_every_mode_with_mode_none():
+@pytest.mark.parametrize("suite, mode", [("full", "aggro"), ("defer", "defer_upkeep")])
+def test_a_suite_pairs_every_mode_with_mode_none(suite, mode):
     seat = {"z": 1.0, "attack": [], "block": [], "values": [], "counter_turns": [], "instants": {}, "wildfire": {},
             "mana_wasted": 0, "mana_wasted_single": 0}
     g = {"winner": 0, "turns": 9, "seats": [seat] * 2}
     lose = dict(g, winner=1)
     chunks = [{"deck": "d", "mode": m, "chunk": 0, "games": [g, lose] if m == "none" else [lose, lose], "stats": {}}
-              for m in qp.SUITES["full"]]
-    modes = qp.summarize(chunks, "full")["modes"]
-    assert set(modes) == set(qp.SUITES["full"])
+              for m in qp.SUITES[suite]]
+    modes = qp.summarize(chunks, suite)["modes"]
+    assert set(modes) == set(qp.SUITES[suite])
     assert modes["none"]["ALL"]["paired"] == {"n": 2, "flips": 0, "net": 0}
-    assert modes["aggro"]["ALL"]["paired"] == {"n": 2, "flips": 1, "net": -1.0}
-    assert modes["aggro"]["d"]["score"]["share"] == 0.0
+    assert modes[mode]["ALL"]["paired"] == {"n": 2, "flips": 1, "net": -1.0}
+    assert modes[mode]["d"]["score"]["share"] == 0.0
+
+
+def test_defer_upkeep_passes_only_in_its_own_upkeep_with_an_empty_stack(world):
+    """The rule names Pass for seat 0 in its own upkeep with nothing on the stack, and nothing anywhere else."""
+    from types import SimpleNamespace
+    from game import scenario
+    net, _decklist, ctx = world
+    dec = SimpleNamespace(fixed_table=ctx[1])
+    pass_idx = next(i for i, row in enumerate(ctx[1]) if row[0] == "Pass")
+
+    def board(turn_player=0, phase="upkeep", stack=()):
+        s = scenario.build(scenario.seat(bf=["Mountain"], hand=["Lightning Bolt"]), scenario.seat(bf=["Mountain"]),
+                           stack=stack)
+        s.active_idx, s.turn_player_idx, s.turn_number, s.phase = 0, turn_player, 3, game.turn.Phase(phase)
+        return s
+
+    ag = qp.ProbeAgent(net, AlwaysKeep(), ctx, mode="defer_upkeep")
+    assert ag._rule(board(), 0, dec) == pass_idx
+    assert ag._rule(board(turn_player=1), 0, dec) is None, "the opponent's upkeep"
+    assert ag._rule(board(phase="draw"), 0, dec) is None, "after the draw"
+    assert ag._rule(board(stack=[("Lightning Bolt", 1, None)]), 0, dec) is None, "something to respond to"
+    assert qp.ProbeAgent(net, AlwaysKeep(), ctx)._rule(board(), 0, dec) is None, "mode none never overrides"
 
 
 def test_watch_reads_kept_up_counters_instant_timing_and_wildfire_targets(world):

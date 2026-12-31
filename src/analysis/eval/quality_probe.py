@@ -9,12 +9,13 @@ instant is cast (own or opponent's turn, by step); unspent mana per game, all of
 indestructible or not), reported with no right answer.
 
 Mirror games only (a deck against itself). Seat 0 is the subject; seat 1 is the same net, always greedy. --games games per
-deck, in chunks of 25, on seeds that depend only on (--seed, deck, chunk), so every mode of the full suite plays the SAME
+deck, in chunks of 25, on seeds that depend only on (--seed, deck, chunk), so every mode of a suite plays the SAME
 deals and its results pair game by game with mode none.
 
 Suites:
   core  mode none, both seats instrumented.
   full  modes none, lethal, chump, aggro, sampled, nomem, nohidden, noprev -- each subject's score, paired against none.
+  defer modes none and defer_upkeep, paired the same way (docs/experiments/2026-12-30_holds.md, step 1).
 Modes (the subject's only; the opponent always plays pure greedy):
   none      the greedy policy, unchanged
   lethal    attack with everything when the unblockable power is lethal
@@ -24,6 +25,7 @@ Modes (the subject's only; the opponent always plays pure greedy):
   nomem     zero GRU state and no previous-action/pointer inputs at every decision
   nohidden  zero GRU state only
   noprev    no previous-action/pointer inputs only
+  defer_upkeep  pass at every priority decision in my own upkeep with an empty stack: what casting there costs
 A memory network (the memory arm) reads its game record at every decision exactly as SeatAgent does, in every mode: no
 mode takes the record away (nomem is the GRU's memory only). A facts network (test C) gets its facts the same way
 (SeatAgent._with_facts), in every mode.
@@ -31,7 +33,7 @@ mode takes the record away (nomem is the GRU's memory only). A facts network (te
 Counterfactuals ("life := 1") rerun the same forward with one player's life set to 1 in BOTH life representations (the
 /LIFE_CAP column and the fine /LIFE_FINE_CAP one); a memory network's rerun reads the same record summary.
 
-Usage (from src/): python analysis/eval/quality_probe.py --league small_v2 [--snapshot 103] [--suite core|full]
+Usage (from src/): python analysis/eval/quality_probe.py --league small_v2 [--snapshot 103] [--suite core|full|defer]
                    [--games 100] [--workers 6] [--seed 1] [--out PATH] [--raw PATH]
 Default --out: ../logs/quality/<league>_<snapshot id or "live">_<suite>.json. --raw also writes the per-game records."""
 import argparse
@@ -63,7 +65,8 @@ from rl.training.train import _constant_pairing, collect_rollout
 from validation.mulligan_audit import build_probe_hands_sampled, probe_land_count_stats
 
 CHUNK = 25
-SUITES = {"core": ("none",), "full": ("none", "lethal", "chump", "aggro", "sampled", "nomem", "nohidden", "noprev")}
+SUITES = {"core": ("none",), "full": ("none", "lethal", "chump", "aggro", "sampled", "nomem", "nohidden", "noprev"),
+          "defer": ("none", "defer_upkeep")}
 CREATURE = game.CardType.CREATURE
 # ponytail: the league's counters, by name; add a deck's own when one plays others.
 COUNTERS = ("Counterspell", "Spell Pierce")
@@ -92,6 +95,12 @@ def _is_attack_window(state, seat):
     return state.active_idx == state.turn_player_idx == seat and _pend_kind(state) == "declare_attackers"
 
 
+def _is_own_empty_upkeep(state, seat):
+    """`seat` holds priority in its own upkeep, before its draw, with nothing on the stack."""
+    return (state.pending_resolution is None and state.phase is game.turn.Phase.UPKEEP and state.turn_player_idx == seat
+            and not state.stack)
+
+
 def _pend_kind(state):
     p = state.pending_resolution
     return None if p is None or state.active_mana_subdecision is not None else p["kind"]
@@ -111,8 +120,9 @@ class ProbeAgent(A.SeatAgent):
     SeatAgent.decide (begin, rl.decision.agent._forward and _finish: it needs the forward's inputs for the
     counterfactuals), a memory network's game record included: it reads it through SeatAgent's own per-seat record cache
     (_memory_callable), after the forced-move return as SeatAgent.begin does, and a facts network's facts through its
-    per-seat trackers (_with_facts). tests/unit/scripts/test_quality_probe.py pins that mode none plays exactly like SeatAgent, with a
-    baseline and with a memory network, to catch drift. Its DecisionResult carries no memory: quality_probe never
+    per-seat trackers (_with_facts), and a hold network's holds through SeatAgent's own _held and _note_choice.
+    tests/unit/scripts/test_quality_probe.py pins that mode none plays exactly like SeatAgent, with a baseline, a memory
+    and a hold network, to catch drift. Its DecisionResult carries no memory: quality_probe never
     records transitions."""
 
     def __init__(self, main, mulligan, deck_ctx, mode="none", instrument=True):
@@ -159,6 +169,8 @@ class ProbeAgent(A.SeatAgent):
 
     def _rule(self, state, seat, dec):
         """Override action index, or None for the policy's own choice."""
+        if self.mode == "defer_upkeep" and _is_own_empty_upkeep(state, seat):
+            return next(i for i, row in enumerate(dec.fixed_table) if row[0] == "Pass")
         if self.mode in ("lethal", "aggro") and _is_attack_window(state, seat):
             eligible = [p for p in state.battlefield if game.creature_attack_eligible(state, p)]
             if not eligible:
@@ -266,8 +278,12 @@ class ProbeAgent(A.SeatAgent):
         elif self.mode == "noprev":
             prev_action, prev_pointer = None, None
         greedy = greedy and self.mode != "sampled"
-        dec = A._build_decision(state, seat, self.deck_ctx, horizon)
+        held = self._held(state, seat)  # a hold network's held window, as SeatAgent.begin
+        if held is not None:
+            return held
+        dec = A._build_decision(state, seat, self.deck_ctx, horizon, self.hold_ctx)
         if dec.sole_action is not None:
+            self._note_choice(state, seat, dec, dec.sole_action)
             self._observe(state, seat, dec, dec.sole_action)
             return A.DecisionResult(A._executor_for(state, dec.sole_action, dec.fixed_table, dec.identities), None, None,
                                     A._is_pass(dec.sole_action, dec.fixed_table))
@@ -298,6 +314,7 @@ class ProbeAgent(A.SeatAgent):
             cv, crow, _ident = dec.tokens[action - dec.n_fixed]
             chosen_pointer = (int(cv), np.asarray(crow, dtype=np.float32))
         self.hidden[seat], self.prev_action[seat], self.prev_pointer[seat] = new_hidden.clone(), action, chosen_pointer
+        self._note_choice(state, seat, dec, action)
         entry = (dec.tokens, dec.scalar, dec.full_mask, action, 0.0, float(value))
         return A.DecisionResult(A._executor_for(state, action, dec.fixed_table, dec.identities), entry, None,
                                 A._is_pass(action, dec.fixed_table))
@@ -431,9 +448,9 @@ def summarize(chunks, suite):
     out = {"suite": suite, "decks": {d: deck_quality([g for r in by[("none", d)] for g in r["games"]]) for d in decks}}
     for d in decks:
         out["decks"][d]["mulligan_by_lands"] = next((r["mulligan"] for r in by[("none", d)] if r.get("mulligan")), None)
-    if suite == "full":
+    if len(SUITES[suite]) > 1:
         out["modes"] = {}
-        for mode in SUITES["full"]:
+        for mode in SUITES[suite]:
             rows, pooled = {}, collections.Counter()
             for d in decks:
                 base = [_score(g) for r in by[("none", d)] for g in r["games"]]

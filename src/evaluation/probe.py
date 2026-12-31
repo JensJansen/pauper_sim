@@ -19,7 +19,8 @@ A memory network (the memory arm, SetTransformer(memory=True)) reads each decisi
 does not store, so probe_distributions refuses one (and with it `cli_probe run` and validation.policy_movement);
 analysis/eval/quality_probe.py reads memory networks. A facts network (test C,
 SetTransformer(facts=True)) is refused the same way: its facts come from the record too, and quality_probe.py reads it. Recording a probe set with memory agents
-playing stays legal: the set holds only the network inputs listed above."""
+playing stays legal: the set holds only the network inputs listed above. A hold network (SetTransformer(holds=True),
+rl.decision.holds) is refused too: its action head is one row wider than the engine table a probe set's masks cover."""
 import gzip
 import hashlib
 import pickle
@@ -142,10 +143,14 @@ def load_probe(path, vocab, fixed_table):
 def probe_distributions(net, probe, device="cpu", batch_episodes=16):
     """The net's action distribution at every probe decision: a list of 1-D float arrays, one per probe decision in
     (episode, step) order, each over that decision's legal actions in ascending index order (so two checkpoints'
-    vectors line up element for element). Raises ValueError for a memory or facts network (module docstring)."""
+    vectors line up element for element). Raises ValueError for a memory or facts network (module docstring), and for
+    a hold network."""
     if net.encoder.memory or net.encoder.facts:
         raise ValueError("evaluation.probe: memory and facts networks need each decision's game record, which probe "
                          "sets do not store; use analysis/eval/quality_probe.py")
+    if net.encoder.holds:
+        raise ValueError("evaluation.probe: a hold network's decisions are its holds' (rl.decision.holds), and probe sets "
+                         "store the engine table's masks; use analysis/eval/quality_probe.py")
     net.eval()
     n_fixed = net.non_targeting_head.out_features
     out = []

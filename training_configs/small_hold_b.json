@@ -1,0 +1,8 @@
+{
+  "_note": "The holds arm, second run: small_c_b.json exactly, plus the same encoder key as small_hold.json (holds true). Launch it after small_hold, in one part: python analysis/eval/run_lr_decay.py --config ../training_configs/small_hold_b.json --lean 520 --lr-start 2e-4 --lr-end 2e-5 --decay-games 49920.",
+  "extends": "small_c_b.json",
+  "league_name": "small_hold_b",
+  "encoder": {
+    "holds": true
+  }
+}

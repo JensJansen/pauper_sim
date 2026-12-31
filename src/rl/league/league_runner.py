@@ -17,6 +17,7 @@ from rl.model.deck import DeckNetwork
 from rl.league import metrics
 from rl.league.league import LeaguePool, PFSP_POWER
 from rl.roster import build_pool
+from rl.decision import holds
 from rl.decision.agent import SeatAgent
 from rl.training.train import batch_size_for_iteration, collect_rollout, collect_rollout_league, _constant_pairing, ent_coef_schedule
 from rl.training.rollout_parallel import (
@@ -86,10 +87,11 @@ def build_deck_net(vocab_size, n_actions, trunk_hidden=None, encoder=None):
     carries its own, so cross-population comparison is valid by
     construction. `encoder`: SetTransformer kwargs (d_model, n_layers,
     dim_feedforward, n_heads, the memory arm's memory, memory_events,
-    memory_kinds, and test C's facts); None is the default 64-wide, 2-layer
-    encoder without memory or facts. Loaders read it off the checkpoint
-    (checkpoint.encoder_from_deck_checkpoint), memory and facts settings
-    included."""
+    memory_kinds, test C's facts, and holds); None is the default 64-wide,
+    2-layer encoder without memory, facts or holds. Loaders read it off the
+    checkpoint (checkpoint.encoder_from_deck_checkpoint), memory, facts and
+    holds settings included. A fresh hold network still needs its deck's Pass
+    row (DeckNetwork.init_hold_row; _build_deck_stack does it)."""
     encoder = SetTransformer(vocab_size, **(encoder or {}))
     return DeckNetwork(encoder, non_targeting_n_actions=n_actions, trunk_hidden=trunk_hidden or TRUNK_HIDDEN)
 
@@ -230,6 +232,8 @@ def _build_deck_stack(deck_names, vocab, fixed_tables, league_dir, hp, trunk_hid
         width = ckpt_io.trunk_hidden_from_deck_checkpoint(live_path) or trunk_hidden
         enc = ckpt_io.encoder_from_deck_checkpoint(live_path) or encoder  # same rule as the width: a resumed net keeps its own shape
         net = build_deck_net(vocab.size, len(fixed_tables[name]), width, enc)
+        if net.encoder.holds:  # a fresh hold network's Pass row; a resumed one's checkpoint, loaded below, brings its own
+            net.init_hold_row(holds.pass_index(fixed_tables[name]))
         # .to(device) must happen before the optimizer is built and before
         # the checkpoint load: Adam's state tensors are created lazily on
         # the param's device, so building the optimizer first would strand

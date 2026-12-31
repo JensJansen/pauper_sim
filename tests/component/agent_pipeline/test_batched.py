@@ -5,8 +5,8 @@ time (torch.manual_seed(the torch seed), then random.Random(the game seed): what
 and through collect_rollout_batched at K = 1, 4 and 16 games in flight. At K = 1 every forward is a batch of one, so
 the buffers are bitwise equal. At 4 and 16 the actions, rewards, done flags, tokens, scalars, masks, record tapes and
 mulligan transitions are equal, and log-probabilities and values within 1e-5 (the plan's rounding allowance). Cases:
-sampled and greedy play, baseline, memory and facts networks (the facts projection drawn at random, so the facts
-move play), deploy_reward_v6 (its mana-burn charges), and league collection against live and frozen-snapshot opponents
+sampled and greedy play, baseline, memory, facts and hold networks (the facts projection drawn at random, so the facts
+move play; a hold network's held windows build nothing, so a held game must batch as it plays alone), deploy_reward_v6 (its mana-burn charges), and league collection against live and frozen-snapshot opponents
 with stratified hands, outcomes included. The league case is
 also the two hazards: games in flight against one cached snapshot agent, and each game credited to its own opponent.
 
@@ -20,6 +20,7 @@ import pytest
 import torch
 
 from rl.decision.agent import AlwaysKeep, SeatAgent
+from rl.decision.holds import pass_index
 from rl.league.league import LeaguePool
 from rl.league.league_runner import build_deck_net
 from rl.model.mulligan import MulliganNet
@@ -45,11 +46,15 @@ def _nets(kind, seed=0):
     _decklists, vocab, _ctxs, tables = _pool()
     torch.manual_seed(seed)
     enc = {"baseline": SMALL, "memory": {**SMALL, "memory": True, "memory_events": 64},
-           "facts": {**SMALL, "facts": True}}[kind]
+           "facts": {**SMALL, "facts": True}, "holds": {**SMALL, "holds": True}}[kind]
     nets = {d: build_deck_net(vocab.size, len(tables[d]), (16, 16), enc).eval() for d in DECKS}
-    for net in nets.values():
+    for d, net in nets.items():
         if kind == "facts":  # zero at init: draw it so the facts reach the logits
             torch.nn.init.normal_(net.facts_proj.weight)
+        if kind == "holds":  # init ties the hold row to Pass exactly: draw it, or greedy picks between them by rounding
+            net.init_hold_row(pass_index(tables[d]))
+            with torch.no_grad():
+                torch.nn.init.normal_(net.non_targeting_head.weight[-1])
     return nets, {d: MulliganNet(nets[d].encoder).eval() for d in DECKS}
 
 
@@ -133,7 +138,7 @@ def _compare(ref, got, exact):
 
 
 @pytest.mark.parametrize("greedy", [False, True], ids=["sampled", "greedy"])
-@pytest.mark.parametrize("kind", ["baseline", "memory", "facts"])
+@pytest.mark.parametrize("kind", ["baseline", "memory", "facts", "holds"])
 def test_a_game_played_in_a_batch_is_the_game_played_alone(kind, greedy):
     nets, mulls = _nets(kind)
     pairing = _pairing(nets, mulls)
@@ -179,7 +184,7 @@ def test_league_collection_in_a_batch_is_league_collection_alone(tmp_path):
         _compare(ref, (bufs, mulls), exact=False)
 
 
-@pytest.mark.parametrize("kind", ["baseline", "memory", "facts"])
+@pytest.mark.parametrize("kind", ["baseline", "memory", "facts", "holds"])
 def test_shadow_mode_finds_every_batched_row_within_the_allowance(kind):
     nets, mulls = _nets(kind)
     shadow = B.Shadow()
