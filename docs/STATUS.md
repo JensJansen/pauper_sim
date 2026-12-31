@@ -50,7 +50,8 @@ Where things stand. Update it when any of these change.
   v1's two agents are deleted, and the v2 runs reuse their names, `small_hold` and `small_hold_b`. Still open: the owner's decision on the record after test C; new reference
   agents frozen from `small_c` and `small_c_b`. Later: the memory arm's write-up, the behavior probes on the leagues
   and the auxiliary targets' design.
-- **Running:** nothing; holds v2's training is next (`small_hold --lean 56`, then the health gate). The deferred eval cleanup (owner, 2026-12-31: one subagent; a refactor that changes no
+- **Running:** holds v2's first part, `small_hold --lean 56`, from 12:45 on 2026-12-31 (v2 committed as `11573e3`; v1's
+  agents deleted), then the health gate; `--lean 464` and `small_hold_b --lean 520` follow if it is healthy. The deferred eval cleanup (owner, 2026-12-31: one subagent; a refactor that changes no
   behavior) was done on 2026-12-31:
   - three stale comments;
   - `evaluation.play.load`, `pool` and `load_live` made public, with `validation/_common.load_deck_net` folded into
