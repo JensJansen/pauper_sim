@@ -213,7 +213,9 @@ src/
                                fatal no-blocks, savable chumps; behavior probes: share mulliganed by land count,
                                a counter held into the opponent's turn with no mana up for it, each instant's
                                cast window, unspent mana per game, Cleansing Wildfire's targets (own or
-                               opponent's, indestructible or not); --suite full adds the override/ablation modes
+                               opponent's, indestructible or not); hold readouts (holds_usage, any network:
+                               decisions per game, the share of priority windows asked, the hold row's share of
+                               passes, the pass share in its own main phases); --suite full adds the override/ablation modes
                                (lethal, chump, aggro, sampled, nomem, nohidden, noprev) paired with mode none
                                on the same seeds; --suite defer pairs defer_upkeep (pass at every priority
                                decision in its own upkeep with an empty stack) with mode none the same way

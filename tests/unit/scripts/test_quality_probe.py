@@ -3,7 +3,9 @@
 ProbeAgent.decide duplicates SeatAgent.decide (begin, _forward, _finish), so the first test pins that in mode none it
 plays exactly like SeatAgent (same winners, turn counts, actions and values on the same seeds), with a baseline network
 and with a memory network (which reads its game record); the rest pin the summary's schema, the behavior probes' board
-reads (_watch) and the life counterfactual."""
+reads (_watch), the hold readouts' counts and the life counterfactual."""
+import collections
+
 import pytest
 import torch
 
@@ -73,7 +75,7 @@ def test_the_summary_has_every_metric(world):
         assert {"critic_life_response", "critic_self_life_response", "attack_pass_response", "block_done_response",
                 "ev_vs_outcome", "calibration", "residual_by_opp_life", "free_lethal", "fatal_noblocks_per_100",
                 "savable_chump", "blocks_per_attacker", "mean_turns", "zero_attack_share", "counter_tapped_out",
-                "instant_timing", "wildfire_targets", "wasted_mana_per_game", "mulligan_by_lands"} <= set(q)
+                "instant_timing", "wildfire_targets", "wasted_mana_per_game", "mulligan_by_lands", "holds_usage"} <= set(q)
         assert q["wasted_mana_per_game"]["single_pip"] <= q["wasted_mana_per_game"]["all"]
         assert set(q["residual_by_opp_life"]) == {"1-3", "4-7", "8-12", "13+"}
         assert q["critic_life_response"]["mean"] is None or q["critic_life_response"]["n"] > 0
@@ -142,6 +144,28 @@ def test_watch_reads_kept_up_counters_instant_timing_and_wildfire_targets(world)
     assert dict(ag.casts) == {"Brainstorm": {"own main": 1}}
     assert dict(ag.wildfire) == {"own indestructible": 1}, "only seat 0's own Wildfire, once"
     assert not ag.opp_turns, "the counter check reads only opponents' turns"
+
+
+@pytest.mark.parametrize("kind", ["baseline", "holds"])
+def test_the_hold_readouts_count_asked_and_held_windows(world, kind):
+    """A baseline is asked at every priority window and never has the hold row; a hold network sits some out and, its
+    hold row redrawn off init's exact tie with Pass (greedy would take Pass at every tie), picks it at some."""
+    net, decklist, ctx = world
+    if kind == "holds":
+        from rl.decision.holds import pass_index
+        torch.manual_seed(1)
+        net = league_runner.build_deck_net(ctx[0].size, len(ctx[1]), (8, 8), {**ENC, "holds": True}).eval()
+        net.init_hold_row(pass_index(ctx[1]))
+        with torch.no_grad():
+            torch.nn.init.normal_(net.non_targeting_head.weight[-1])
+    games = qp.play_mirror(qp.ProbeAgent(net, AlwaysKeep(), ctx), qp.ProbeAgent(net, AlwaysKeep(), ctx), decklist, 2, 7, HORIZON)
+    h = qp.deck_quality(games)["holds_usage"]
+    c = collections.Counter(h["counts"])
+    assert c["decisions"] >= c["asked"] >= c["main"] > 0 and c["main"] >= c["main_pass"]
+    if kind == "baseline":
+        assert h["asked_share"] == 1 and c["held"] == 0 and c["hold_row"] == 0
+    else:
+        assert 0 < h["asked_share"] < 1 and c["hold_row"] > 0
 
 
 def test_life_one_sets_both_life_representations():

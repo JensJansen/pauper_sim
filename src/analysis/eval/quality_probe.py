@@ -8,6 +8,10 @@ instant is cast (own or opponent's turn, by step); unspent mana per game, all of
 (the avoidable part, game.mana.float_mana's tag); and what Cleansing Wildfire targets (own or opponent's land,
 indestructible or not), reported with no right answer.
 
+Hold readouts (holds_usage; docs/experiments/2026-12-30_holds.md, The gate), for any network: decisions per seat-game
+(forced included, the pregame's not), the share of priority windows the seat is asked at (1 for a baseline), the hold
+row's share of the passes it chose, and the pass share among the choices in its own main phases (both pass rows).
+
 Mirror games only (a deck against itself). Seat 0 is the subject; seat 1 is the same net, always greedy. --games games per
 deck, in chunks of 25, on seeds that depend only on (--seed, deck, chunk), so every mode of a suite plays the SAME
 deals and its results pair game by game with mode none.
@@ -56,6 +60,7 @@ from evaluation.matchups import available_decks
 from evaluation.stats import Tally, wilson_interval
 from repo_paths import CHECKPOINTS_DIR
 from rl.decision import agent as A
+from rl.decision import holds
 from rl.league import league_runner
 from rl.model.arch import pad_token_batch
 from rl.model.deck import LIFE_AT, LIFE_FINE_AT
@@ -137,6 +142,7 @@ class ProbeAgent(A.SeatAgent):
         self.n_sens = 0
         self.opp_turns, self.seen = {}, []  # _watch's: opponent turn -> held open / tapped out / None; stack entries seen
         self.casts, self.wildfire = collections.defaultdict(collections.Counter), collections.Counter()
+        self.usage = collections.Counter()  # _count's, and the held windows
 
     def _watch(self, state, seat):
         """Read-only, at every priority `seat` gets (so state.active_idx == seat, which plan_payment reads). Its first
@@ -160,6 +166,24 @@ class ProbeAgent(A.SeatAgent):
                 land = e["targets"][0][1]
                 side = "own" if land in state.players[seat].battlefield else "opp"
                 self.wildfire[f"{side} {'indestructible' if land.card_def.extra.get('indestructible') else 'other'}"] += 1
+
+    def _count(self, state, seat, dec, action, forced):
+        """The hold readouts at a decision built for `seat` (a held window is counted in decide)."""
+        if not self.instrument:
+            return
+        u = self.usage
+        u["decisions"] += 1
+        if not holds.is_priority(state):
+            return
+        u["asked"] += 1
+        if forced:  # only ever a plain Pass at priority, never the hold row
+            return
+        label = dec.fixed_table[action][0] if action < dec.n_fixed else None
+        u["pass"] += label == "Pass"
+        u["hold_row"] += label == holds.HOLD_LABEL
+        if state.turn_player_idx == seat and state.phase in holds.MAIN_PHASES:
+            u["main"] += 1
+            u["main_pass"] += label in holds.PASS_LABELS
 
     def _ptr(self, dec, perm):
         for i, ident in enumerate(dec.identities):
@@ -280,11 +304,13 @@ class ProbeAgent(A.SeatAgent):
         greedy = greedy and self.mode != "sampled"
         held = self._held(state, seat)  # a hold network's held window, as SeatAgent.begin
         if held is not None:
+            self.usage["held"] += self.instrument
             return held
         dec = A._build_decision(state, seat, self.deck_ctx, horizon, self.hold_ctx)
         if dec.sole_action is not None:
             self._note_choice(state, seat, dec, dec.sole_action)
             self._observe(state, seat, dec, dec.sole_action)
+            self._count(state, seat, dec, dec.sole_action, True)
             return A.DecisionResult(A._executor_for(state, dec.sole_action, dec.fixed_table, dec.identities), None, None,
                                     A._is_pass(dec.sole_action, dec.fixed_table))
         dec = self._with_facts(dec, state, seat)
@@ -309,6 +335,7 @@ class ProbeAgent(A.SeatAgent):
             self.stats[f"override_fired_{self.mode}"] += 1
             action = override
         self._observe(state, seat, dec, action)
+        self._count(state, seat, dec, action, False)
         chosen_pointer = None
         if action >= dec.n_fixed:
             cv, crow, _ident = dec.tokens[action - dec.n_fixed]
@@ -338,7 +365,8 @@ def play_mirror(subject, opponent, decklist, n_games, seed, horizon=league_runne
                 "instants": {c: dict(w) for c, w in getattr(ag, "casts", {}).items()},
                 "wildfire": dict(getattr(ag, "wildfire", {})),
                 "mana_wasted": state.players[seat].mana_burnt_total,
-                "mana_wasted_single": state.players[seat].mana_burnt_total_single_pip})
+                "mana_wasted_single": state.players[seat].mana_burnt_total_single_pip,
+                "usage": dict(getattr(ag, "usage", {}))})
         games.append(rec)
 
     pairing = _constant_pairing(agents, [decklist, decklist], [deploy_reward_v6] * 2, [None, None])
@@ -383,6 +411,10 @@ def _wilson(k, n, ties=0):
     return {"share": t.score if n else None, "lo": lo if n else None, "hi": hi if n else None, "n": n}
 
 
+def _ratio(a, b):
+    return a / b if b else None
+
+
 def _score(g):
     return 1.0 if g["winner"] == 0 else (0.5 if g["winner"] is None else 0.0)
 
@@ -409,8 +441,9 @@ def deck_quality(games):
     savable = [w for w in blk if w["savable"]]
     held = [t for s in seats for t in s["counter_turns"]]
     instants = collections.defaultdict(collections.Counter)
-    wildfire = collections.Counter()
+    wildfire, usage = collections.Counter(), collections.Counter()
     for s in seats:
+        usage.update(s.get("usage", {}))
         for card, w in s["instants"].items():
             instants[card].update(w)
         wildfire.update(s["wildfire"])
@@ -436,6 +469,10 @@ def deck_quality(games):
         "wildfire_targets": dict(wildfire),
         "wasted_mana_per_game": {"all": _mean([s["mana_wasted"] for s in seats]),
                                  "single_pip": _mean([s["mana_wasted_single"] for s in seats])},
+        "holds_usage": {"decisions_per_seat_game": _ratio(usage["decisions"], len(seats)),
+                        "asked_share": _ratio(usage["asked"], usage["asked"] + usage["held"]),
+                        "hold_row_share_of_passes": _ratio(usage["hold_row"], usage["pass"] + usage["hold_row"]),
+                        "main_pass_share": _ratio(usage["main_pass"], usage["main"]), "counts": dict(usage)},
     }
 
 
@@ -489,6 +526,11 @@ def print_table(summary):
         t, w, m = q["counter_tapped_out"], q["wasted_mana_per_game"], (q.get("mulligan_by_lands") or {}).get("play", {})
         mull = " ".join(_f(m.get(lc), ".2f") for lc in range(8)) if m else "-"
         print(f"{d:16s} {_f(t['share'], '6.1%')} n={t['n']:<4d} {_f(w['all'], '7.2f')} {_f(w['single_pip'], '7.2f')}  {mull}")
+    print(f"\n{'deck':16s} {'dec/game':>8} {'asked':>7} {'holdRow':>7} {'mainPass':>8}  (hold readouts)")
+    for d, q in summary["decks"].items():
+        h = q["holds_usage"]
+        print(f"{d:16s} {_f(h['decisions_per_seat_game'], '8.1f')} {_f(h['asked_share'], '7.1%')}"
+              f" {_f(h['hold_row_share_of_passes'], '7.1%')} {_f(h['main_pass_share'], '8.1%')}")
     for d, q in summary["decks"].items():
         for card, w in q["instant_timing"].items():
             print(f"  {d} {card}: " + ", ".join(f"{k} {n}" for k, n in sorted(w.items(), key=lambda kv: -kv[1])))
