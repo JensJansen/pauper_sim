@@ -16,14 +16,12 @@ inference time; no mulligan rows, the MulliganNet owns every pregame
 decision, and no "Abandon payment") and a pointer-scored set (Attack/Assign
 Blocker/Choose target/Choose opponent's, whose count depends on the
 opponent's decklist). A hold network (SetTransformer(holds=True),
-rl.decision.holds) has one fixed row more, the hold row, after the deck's engine
-rows.
+rl.decision.holds) has two fixed rows more, the hold rows ("Hold until my main
+phase", "Hold until the opponent's end step"), after the deck's engine rows.
 Both halves are scored into one combined logit vector before a single
 softmax -- not two independent distributions -- since both kinds of action
 can be simultaneously legal at a decision point, and sampling/log-prob/
 entropy need the true combined legal set."""
-
-import math
 
 import torch
 import torch.nn as nn
@@ -41,7 +39,8 @@ PREV_POINTER_DIM = 32
 
 class DeckNetwork(nn.Module):
     def __init__(self, encoder, non_targeting_n_actions, trunk_hidden=(128, 128)):
-        """non_targeting_n_actions: the deck's engine table length; a hold encoder's network adds the hold row to it."""
+        """non_targeting_n_actions: the deck's engine table length; a hold encoder's network adds the two hold rows to
+        it."""
         super().__init__()
         # Registered child so net.parameters()/state_dict() cover the encoder
         # for free: the optimizer trains it and every checkpoint carries it.
@@ -78,10 +77,10 @@ class DeckNetwork(nn.Module):
         # names a different token each state and carries no stable identity;
         # what was pointed at is visible on the board anyway.
         #
-        # THE HOLD ROW (a hold encoder: rl.decision.holds): one fixed row past the deck's engine rows, so the head and
-        # this embedding are one row wider. A baseline builds exactly what it did, in the same order (the same RNG
+        # THE HOLD ROWS (a hold encoder: rl.decision.holds): two fixed rows past the deck's engine rows, so the head
+        # and this embedding are two rows wider. A baseline builds exactly what it did, in the same order (the same RNG
         # draws).
-        non_targeting_n_actions += 1 if encoder.holds else 0
+        non_targeting_n_actions += 2 if encoder.holds else 0  # len(rl.decision.holds.HOLD_ROWS)
         self.n_fixed = non_targeting_n_actions
         self.prev_action_embed = nn.Embedding(non_targeting_n_actions + 2, PREV_ACTION_DIM)
         # Every pointer action shares ONE symbol above (a pointer index names a different token each state), so on its
@@ -106,20 +105,18 @@ class DeckNetwork(nn.Module):
             self.facts_proj = nn.Linear(self.facts_dim, trunk_hidden[0], bias=False)
             nn.init.zeros_(self.facts_proj.weight)
         # A hold network keeps its deck's Pass row index (it differs by deck), for ppo_update's entropy correction: -1
-        # until init_hold_row sets it (a fresh network) or a checkpoint's state_dict brings it.
+        # until init_hold_rows sets it (a fresh network) or a checkpoint's state_dict brings it.
         if encoder.holds:
             self.register_buffer("hold_pass_row", torch.tensor(-1))
 
-    def init_hold_row(self, pass_row):
-        """A fresh hold network: the hold row (the head's last) starts as a copy of Pass's row and both start log 2
-        lower, so the two pass rows split what Pass alone would get (docs/experiments/2026-12-30_holds.md, The entropy
-        target). Records pass_row. No RNG draw."""
-        assert self.encoder.holds, "init_hold_row: not a hold network"
+    def init_hold_rows(self, pass_row):
+        """A fresh hold network: each hold row (the head's last two) starts as an exact copy of Pass's row, Pass's own
+        left as it is (docs/experiments/2026-12-31_holds_v2.md, design call 2). Records pass_row. No RNG draw."""
+        assert self.encoder.holds, "init_hold_rows: not a hold network"
         head = self.non_targeting_head
         with torch.no_grad():
-            head.bias[pass_row] -= math.log(2)
-            head.weight[-1] = head.weight[pass_row]
-            head.bias[-1] = head.bias[pass_row]
+            head.weight[-2:] = head.weight[pass_row]
+            head.bias[-2:] = head.bias[pass_row]
             self.hold_pass_row.fill_(pass_row)
 
     def initial_hidden(self, batch_size=1, device="cpu"):
@@ -182,7 +179,7 @@ class DeckNetwork(nn.Module):
 
         Returns (combined_logits [B*T, n_fixed + tokens],
         value [B*T], new_hidden [1, B, hidden_size]). combined_logits' first
-        n_fixed entries are the fixed-table actions, a hold network's hold row last (masked
+        n_fixed entries are the fixed-table actions, a hold network's two hold rows last (masked
         externally by the caller); the rest are one pointer score per token
         position, masked here via pointer_token_mask."""
         width = SCALAR_FEATURE_DIM + self.facts_dim

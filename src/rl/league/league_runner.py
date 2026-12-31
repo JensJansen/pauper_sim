@@ -91,7 +91,7 @@ def build_deck_net(vocab_size, n_actions, trunk_hidden=None, encoder=None):
     2-layer encoder without memory, facts or holds. Loaders read it off the
     checkpoint (checkpoint.encoder_from_deck_checkpoint), memory, facts and
     holds settings included. A fresh hold network still needs its deck's Pass
-    row (DeckNetwork.init_hold_row; _build_deck_stack does it)."""
+    row (DeckNetwork.init_hold_rows; _build_deck_stack does it)."""
     encoder = SetTransformer(vocab_size, **(encoder or {}))
     return DeckNetwork(encoder, non_targeting_n_actions=n_actions, trunk_hidden=trunk_hidden or TRUNK_HIDDEN)
 
@@ -233,7 +233,7 @@ def _build_deck_stack(deck_names, vocab, fixed_tables, league_dir, hp, trunk_hid
         enc = ckpt_io.encoder_from_deck_checkpoint(live_path) or encoder  # same rule as the width: a resumed net keeps its own shape
         net = build_deck_net(vocab.size, len(fixed_tables[name]), width, enc)
         if net.encoder.holds:  # a fresh hold network's Pass row; a resumed one's checkpoint, loaded below, brings its own
-            net.init_hold_row(holds.pass_index(fixed_tables[name]))
+            net.init_hold_rows(holds.pass_index(fixed_tables[name]))
         # .to(device) must happen before the optimizer is built and before
         # the checkpoint load: Adam's state tensors are created lazily on
         # the param's device, so building the optimizer first would strand

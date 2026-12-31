@@ -20,7 +20,7 @@ does not store, so probe_distributions refuses one (and with it `cli_probe run` 
 analysis/eval/quality_probe.py reads memory networks. A facts network (test C,
 SetTransformer(facts=True)) is refused the same way: its facts come from the record too, and quality_probe.py reads it. Recording a probe set with memory agents
 playing stays legal: the set holds only the network inputs listed above. A hold network (SetTransformer(holds=True),
-rl.decision.holds) is refused too: its action head is one row wider than the engine table a probe set's masks cover."""
+rl.decision.holds) is refused too: its action head is two rows wider than the engine table a probe set's masks cover."""
 import gzip
 import hashlib
 import pickle

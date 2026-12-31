@@ -37,11 +37,20 @@ Where things stand. Update it when any of these change.
   with the baselines (pooled SS 49.4% [48.5, 50.2]), except `dmir_terror`, which loses (45.3% [43.7, 47.0]), as test
   C's arms did there. **The owner's verdict (2026-12-31): the design was wrong.** It woke the agent at every window
   of its own main phases, so a hold never covered its own turn. Holds v2, a hold that passes every window until the
-  agent must decide or the opponent acts, was specified and agreed the same day; its implementation plan is next, and
-  v1's two agents are deleted once v2 is built. Still open: the owner's decision on the record after test C; new reference
+  agent must decide or the opponent acts, was specified and agreed the same day, and its plan approved
+  (`experiments/2026-12-31_holds_v2.md`). v2 was built and checked on 2026-12-31:
+  - two hold rows, "Hold until my main phase" and "Hold until the opponent's end step";
+  - a hold passes every window, its own main phases included, and lifts at anything new on the stack, at its target
+    or at its own next turn;
+  - one combat check-in;
+  - 25 of 25 planted bugs caught;
+  - every baseline bit-identical to before (the parity snapshot of test C's six agents: transitions, outcomes and one
+    PPO update).
+
+  v1's two agents are deleted, and the v2 runs reuse their names, `small_hold` and `small_hold_b`. Still open: the owner's decision on the record after test C; new reference
   agents frozen from `small_c` and `small_c_b`. Later: the memory arm's write-up, the behavior probes on the leagues
   and the auxiliary targets' design.
-- **Running:** nothing. The deferred eval cleanup (owner, 2026-12-31: one subagent; a refactor that changes no
+- **Running:** nothing; holds v2's training is next (`small_hold --lean 56`, then the health gate). The deferred eval cleanup (owner, 2026-12-31: one subagent; a refactor that changes no
   behavior) was done on 2026-12-31:
   - three stale comments;
   - `evaluation.play.load`, `pool` and `load_live` made public, with `validation/_common.load_deck_net` folded into

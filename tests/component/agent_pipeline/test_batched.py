@@ -51,10 +51,10 @@ def _nets(kind, seed=0):
     for d, net in nets.items():
         if kind == "facts":  # zero at init: draw it so the facts reach the logits
             torch.nn.init.normal_(net.facts_proj.weight)
-        if kind == "holds":  # init ties the hold row to Pass exactly: draw it, or greedy picks between them by rounding
-            net.init_hold_row(pass_index(tables[d]))
+        if kind == "holds":  # init ties the hold rows to Pass exactly: draw them, or greedy picks between them by rounding
+            net.init_hold_rows(pass_index(tables[d]))
             with torch.no_grad():
-                torch.nn.init.normal_(net.non_targeting_head.weight[-1])
+                torch.nn.init.normal_(net.non_targeting_head.weight[-2:])
     return nets, {d: MulliganNet(nets[d].encoder).eval() for d in DECKS}
 
 

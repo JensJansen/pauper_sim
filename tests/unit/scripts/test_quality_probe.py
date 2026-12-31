@@ -53,9 +53,11 @@ def test_mode_none_plays_exactly_like_seat_agent(world, kind):
     if kind != "baseline":
         torch.manual_seed(1)
         net = league_runner.build_deck_net(ctx[0].size, len(ctx[1]), (8, 8), {**ENC, kind: True}).eval()
-        if kind == "holds":
+        if kind == "holds":  # the hold rows redrawn off init's exact tie with Pass, so greedy play takes holds too
             from rl.decision.holds import pass_index
-            net.init_hold_row(pass_index(ctx[1]))
+            net.init_hold_rows(pass_index(ctx[1]))
+            with torch.no_grad():
+                torch.nn.init.normal_(net.non_targeting_head.weight[-2:])
     runs = []
     for cls in (SeatAgent, qp.ProbeAgent):
         rec = _recording(cls)
@@ -148,24 +150,26 @@ def test_watch_reads_kept_up_counters_instant_timing_and_wildfire_targets(world)
 
 @pytest.mark.parametrize("kind", ["baseline", "holds"])
 def test_the_hold_readouts_count_asked_and_held_windows(world, kind):
-    """A baseline is asked at every priority window and never has the hold row; a hold network sits some out and, its
-    hold row redrawn off init's exact tie with Pass (greedy would take Pass at every tie), picks it at some."""
+    """A baseline is asked at every priority window and never holds, checks in or lifts; a hold network, its hold rows
+    raised off init's exact tie with Pass (greedy would take Pass at every tie), holds, sits windows out and lifts."""
     net, decklist, ctx = world
     if kind == "holds":
         from rl.decision.holds import pass_index
         torch.manual_seed(1)
         net = league_runner.build_deck_net(ctx[0].size, len(ctx[1]), (8, 8), {**ENC, "holds": True}).eval()
-        net.init_hold_row(pass_index(ctx[1]))
+        net.init_hold_rows(pass_index(ctx[1]))
         with torch.no_grad():
-            torch.nn.init.normal_(net.non_targeting_head.weight[-1])
+            net.non_targeting_head.bias[-2:] += 2.0
     games = qp.play_mirror(qp.ProbeAgent(net, AlwaysKeep(), ctx), qp.ProbeAgent(net, AlwaysKeep(), ctx), decklist, 2, 7, HORIZON)
     h = qp.deck_quality(games)["holds_usage"]
     c = collections.Counter(h["counts"])
-    assert c["decisions"] >= c["asked"] >= c["main"] > 0 and c["main"] >= c["main_pass"]
+    assert c["decisions"] >= c["asked"] > 0 and c["own_end_turns"] >= c["missed_land"]
+    assert h["missed_land_drop_share"] is not None
+    holding = c["held"] + c["hold_main"] + c["hold_end"] + c["checkin"] + sum(c[f"lift_{r}"] for r in ("stack", "target", "turn"))
     if kind == "baseline":
-        assert h["asked_share"] == 1 and c["held"] == 0 and c["hold_row"] == 0
+        assert h["asked_share"] == 1 and holding == 0 and c["pass"] > 0
     else:
-        assert 0 < h["asked_share"] < 1 and c["hold_row"] > 0
+        assert 0 < h["asked_share"] < 1 and c["hold_main"] + c["hold_end"] > 0 and c["lift_target"] + c["lift_stack"] > 0
 
 
 def test_life_one_sets_both_life_representations():

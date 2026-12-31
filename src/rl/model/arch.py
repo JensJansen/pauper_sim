@@ -20,9 +20,9 @@ flag tells rl.decision.agent.SeatAgent to append the seat's facts
 (rl.model.facts) to its scalar features and rl.model.deck.DeckNetwork to read
 them.
 
-Holds (SetTransformer(holds=True), docs/experiments/2026-12-30_holds.md) build
-nothing here either: the flag tells rl.model.deck.DeckNetwork to add the hold
-row to its action head and rl.decision.agent.SeatAgent to keep each seat's hold
+Holds (SetTransformer(holds=True), docs/experiments/2026-12-31_holds_v2.md) build
+nothing here either: the flag tells rl.model.deck.DeckNetwork to add the two hold
+rows to its action head and rl.decision.agent.SeatAgent to keep each seat's hold
 (rl.decision.holds).
 """
 
@@ -193,7 +193,7 @@ class SetTransformer(nn.Module):
     facts=False nothing is registered.
 
     HOLDS (holds=True: rl.decision.holds). No module: the flag tells
-    rl.model.deck.DeckNetwork to add the hold row and
+    rl.model.deck.DeckNetwork to add the two hold rows and
     rl.decision.agent.SeatAgent to keep each seat's hold. Saved as a buffer
     (holds_on), read back as facts_on is. With holds=False nothing is
     registered."""

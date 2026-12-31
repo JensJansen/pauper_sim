@@ -81,15 +81,15 @@ def _chunk_memory(encoder, tapes, lo, hi, now, device):
     return encoder.record_memory(encoder.embed_record(batch), batch.pad, lo, hi, now)
 
 
-def pass_rows_correction(probs, mask, pass_row, hold_row):
-    """A hold network's entropy correction, per row (docs/experiments/2026-12-30_holds.md, The entropy target):
-    log(m) * P(pass rows), m the legal pass rows among Pass and the hold row. Subtracted from the entropy, it puts the
-    bonus's greatest value where the pass rows together hold what one pass row would, split evenly: entropy minus it
-    is log 2 minus the KL divergence to that target where both are legal. probs: [rows, actions], zero where
-    masked."""
-    legal = mask[:, [pass_row, hold_row]]
+def pass_rows_correction(probs, mask, rows):
+    """A hold network's entropy correction, per row (docs/experiments/2026-12-30_holds.md, The entropy target; v2's
+    two hold rows: 2026-12-31_holds_v2.md): log(m) * P(legal pass rows), m the legal ones among `rows` (the deck's
+    Pass and the two hold rows; at most two are legal at once). Subtracted from the entropy, it puts the bonus's
+    greatest value where the legal pass rows together hold what one pass row would, split evenly: entropy minus it is
+    log 2 minus the KL divergence to that target where two are legal. probs: [rows, actions], zero where masked."""
+    legal = mask[:, rows]
     m = legal.sum(-1).clamp(min=1).to(probs.dtype)
-    return torch.log(m) * (probs[:, [pass_row, hold_row]] * legal).sum(-1)
+    return torch.log(m) * (probs[:, rows] * legal).sum(-1)
 
 
 def _ratio_terms(new_logp, old_logp, adv, valid, clip_range):
@@ -221,9 +221,9 @@ def ppo_update(net, optimizer, buf, device, n_epochs=4, batch_size=64, gamma=0.9
         lo_all, hi_all, now_all = _record_windows(buf, bounds, net.encoder.memory_events)
     assert max_token_rows is None or max_token_rows > 0, f"max_token_rows must be a positive number or None, got {max_token_rows!r}"
     n_fixed = net.non_targeting_head.out_features
-    if net.encoder.holds:  # the entropy correction's rows: the deck's Pass, and the hold row (the head's last)
-        hold_rows = (int(net.hold_pass_row), n_fixed - 1)
-        assert hold_rows[0] >= 0, "a hold network without its Pass row index (DeckNetwork.init_hold_row)"
+    if net.encoder.holds:  # the entropy correction's rows: the deck's Pass, and the two hold rows (the head's last two)
+        hold_rows = [int(net.hold_pass_row), n_fixed - 2, n_fixed - 1]
+        assert hold_rows[0] >= 0, "a hold network without its Pass row index (DeckNetwork.init_hold_rows)"
     # Everything per-transition is built ONCE here and indexed per minibatch
     # (a memory net's record tapes excepted: _chunk_memory pads them per chunk).
     # The encoder re-runs every minibatch/epoch (it trains), but its INPUTS
@@ -346,7 +346,7 @@ def ppo_update(net, optimizer, buf, device, n_epochs=4, batch_size=64, gamma=0.9
                 entropy_c = (dist.entropy() * valid).sum() / n_valid
                 bonus_c = entropy_c  # what the bonus rewards; entropy_c itself is what is logged
                 if net.encoder.holds:
-                    bonus_c = entropy_c - (pass_rows_correction(dist.probs, full_mask_mb, *hold_rows) * valid).sum() / n_valid
+                    bonus_c = entropy_c - (pass_rows_correction(dist.probs, full_mask_mb, hold_rows) * valid).sum() / n_valid
 
                 # The ratio-based terms (policy loss, KL, clip fraction, largest log-ratio) come from one helper that pins the
                 # padded steps' log-ratio to 0 before the exponential, so a padded step cannot make any of them non-finite.

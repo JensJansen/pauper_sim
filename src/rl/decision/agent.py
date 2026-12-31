@@ -30,10 +30,10 @@ and game, which reads the seat's own view of the record events since its last
 decision, and appends the facts vector to the decision's scalar features. They
 ride in the buffer and every replay with the scalars.
 
-A hold network (SetTransformer(holds=True), docs/experiments/2026-12-30_holds.md)
+A hold network (SetTransformer(holds=True), docs/experiments/2026-12-31_holds_v2.md)
 keeps one rl.decision.holds.Hold per seat and game, and its own copy of the
-deck's table with the hold row appended. At a priority window its seat's hold
-doesn't ask for, begin() passes before anything is built."""
+deck's table with the two hold rows appended. At a priority window its seat's
+hold passes (holds.HELD), begin() passes before anything is built."""
 
 import math
 from collections import namedtuple
@@ -164,7 +164,8 @@ def _hand_cost_reduction_deltas(state, seat_idx):
 # not, to run the policy forward. full_mask is the raw-width (n_fixed +
 # raw_token_count) legal mask stored in the buffer and re-padded by
 # ppo_update. sole_action is the lone legal index when n_legal == 1 (for a hold
-# network also Pass's when only the two pass rows are legal), else None.
+# network also Pass's when Pass and a hold row are the only legal actions:
+# rl.decision.holds' AGENT RESTRICTION), else None.
 _Decision = namedtuple("_Decision", "tokens scalar full_mask identities fixed_table n_fixed n_legal sole_action")
 
 
@@ -217,7 +218,7 @@ def _executor_for(state, action_idx, fixed_table, identities):
 
 
 def _is_pass(action_idx, fixed_table):
-    """Pass, or a hold network's hold row (a pass too: rl.decision.holds)."""
+    """Pass, or one of a hold network's hold rows (passes too: rl.decision.holds)."""
     return action_idx < len(fixed_table) and fixed_table[action_idx][0] in holds_mod.PASS_LABELS
 
 
@@ -228,10 +229,13 @@ def _build_decision(state, seat, deck_ctx, horizon, hold_ctx=None):
     via pointer_legal_mask). A FORCED decision (n_legal == 1) skips the
     network entirely.
 
-    hold_ctx: a hold network's (its table, the deck's Pass row index)
-    (SeatAgent.hold_ctx), else None. The engine's rows are swept as ever; the
-    hold row, after them, is legal whenever Pass is; a decision with only the
-    two pass rows legal is forced, as Pass (rl.decision.holds).
+    hold_ctx: a hold network's (its table: the deck's with the two hold rows
+    appended; the deck's Pass row index; rl.decision.holds.rows' three flags for
+    this window) from SeatAgent._hold_window, else None. The engine's rows are
+    swept as ever. Each hold row is legal where the engine's Pass is and rows
+    allows it, and Pass stays legal only where rows allows it too (not at a
+    check-in). A decision with only Pass and a hold row legal is forced, as Pass
+    (rl.decision.holds' AGENT RESTRICTION).
 
     Two-pass token set: the mask only needs each token's identity, not its
     full dynamic feature row, so the first pass asks for identities only
@@ -244,8 +248,10 @@ def _build_decision(state, seat, deck_ctx, horizon, hold_ctx=None):
 
     fixed_mask = np.asarray(drl_env.legal_action_mask(state, fixed_table), dtype=bool)
     if hold_ctx is not None:
-        fixed_table, pass_row = hold_ctx
-        fixed_mask = np.append(fixed_mask, fixed_mask[pass_row])
+        fixed_table, pass_row, (keep_pass, until_main, until_end) = hold_ctx
+        engine_pass = bool(fixed_mask[pass_row])
+        fixed_mask = np.append(fixed_mask, [engine_pass and until_main, engine_pass and until_end])
+        fixed_mask[pass_row] = engine_pass and keep_pass
     pointer_mask = pointer_legal_mask(state, identities) if any_pointer_legal(state) else [False] * len(identities)
     full_mask = np.concatenate([fixed_mask, np.asarray(pointer_mask, dtype=bool)])
 
@@ -253,8 +259,8 @@ def _build_decision(state, seat, deck_ctx, horizon, hold_ctx=None):
     if legal.size == 0:
         _raise_all_false(state, seat)
     sole = int(legal[0]) if legal.size == 1 else None
-    if hold_ctx is not None and legal.size == 2 and fixed_mask[pass_row]:
-        sole = pass_row  # only the two pass rows: forced, a plain Pass
+    if hold_ctx is not None and legal.size == 2 and fixed_mask[pass_row] and fixed_mask[-2:].any():
+        sole = pass_row  # Pass and a hold row only: forced, a plain Pass (rl.decision.holds' AGENT RESTRICTION)
     if sole is not None:
         return _Decision(None, None, full_mask, identities, fixed_table, len(fixed_table), int(legal.size), sole)
     hand_cost_reduction = _hand_cost_reduction_deltas(state, seat)
@@ -458,6 +464,7 @@ PREGAME_KINDS = ("mulligan_decision", "mulligan_bottom")
 #   of enabled record events it had read -- for the rollout buffer; else None
 #   (the default, so 4-field constructions such as ProbeAgent's still work).
 DecisionResult = namedtuple("DecisionResult", "executor ppo_entry mull_entry is_pass memory", defaults=(None,))
+HELD_PASS = DecisionResult(None, None, None, True)  # a hold network's held window: a pass, nothing built
 
 # A main-policy decision SeatAgent.begin left for its forward: the state, the
 # seat, the prepared decision (_build_decision, not forced) and the forward's
@@ -602,12 +609,12 @@ class SeatAgent:
         self.record = {}            # seat -> that seat's _RecordCache this game (a memory network only)
         self.facts = {}             # seat -> that seat's FactsTracker this game (a facts network only)
         self.holds = {}             # seat -> that seat's rl.decision.holds.Hold this game (a hold network only)
-        # A hold network's (its own table: the deck's with the hold row appended, the deck's Pass row index); None for
+        # A hold network's own table (the deck's, the two hold rows appended) and the deck's Pass row index; None for
         # every other network, whose decisions use deck_ctx's table as ever.
-        self.hold_ctx = None
+        self.hold_table = self.hold_pass_row = None
         if main is not None and main.encoder.holds:
-            table = deck_ctx[1]
-            self.hold_ctx = (list(table) + [holds_mod.HOLD_ROW], holds_mod.pass_index(table))
+            self.hold_table = list(deck_ctx[1]) + list(holds_mod.HOLD_ROWS)
+            self.hold_pass_row = holds_mod.pass_index(deck_ctx[1])
 
     @property
     def uses_record(self):
@@ -642,23 +649,27 @@ class SeatAgent:
             tracker = self.facts[seat] = FactsTracker(seat)
         return dec._replace(scalar=dec.scalar + tracker.read(state.record_log, self.vocab))
 
-    def _held(self, state, seat):
-        """A hold network's seat at a priority window its hold doesn't ask for: the pass, as a DecisionResult, with
-        nothing built (no legal mask, no token set, no forward; rl.decision.holds). None for any other decision, and
-        always for any other network. Creates the seat's Hold at its first priority window."""
-        if self.hold_ctx is None or not holds_mod.is_priority(state):
-            return None
-        hold = self.holds.get(seat)
-        if hold is None:
-            hold = self.holds[seat] = holds_mod.Hold()
-        if hold.wants(state, seat):
-            return None
-        return DecisionResult(lambda: None, None, None, True)
+    def _hold_window(self, state, seat):
+        """A hold network's seat (rl.decision.holds): (its Hold's answer at this window, the decision's hold_ctx for
+        _build_decision). The answer is None at a decision that isn't priority; at holds.HELD the window is passed with
+        nothing built (no legal mask, no token set, no forward), and hold_ctx is None. (None, None) for every other
+        network. Creates the seat's Hold at its first priority window."""
+        if self.hold_table is None:
+            return None, None
+        window = None
+        if holds_mod.is_priority(state):
+            hold = self.holds.get(seat)
+            if hold is None:
+                hold = self.holds[seat] = holds_mod.Hold()
+            window = hold.at_window(state, seat)
+            if window == holds_mod.HELD:
+                return window, None
+        return window, (self.hold_table, self.hold_pass_row, holds_mod.rows(state, seat, window == holds_mod.CHECKIN))
 
     def _note_choice(self, state, seat, dec, action_idx):
         """A hold network's seat, after a priority decision it was asked (a forced one included): its hold moves
         with the choice (rl.decision.holds.Hold.chose). Every other decision and network: nothing."""
-        if self.hold_ctx is not None and holds_mod.is_priority(state):
+        if self.hold_table is not None and holds_mod.is_priority(state):
             self.holds[seat].chose(dec.fixed_table[action_idx][0] if action_idx < dec.n_fixed else None)
 
     def reset(self):
@@ -701,10 +712,10 @@ class SeatAgent:
             sink = []
             executor = mulligan_mod.decide(self.mulligan, self.vocab, state, seat, sink.append, greedy=greedy)
             return DecisionResult(executor, None, sink[0] if sink else None, is_pass=False)
-        held = self._held(state, seat)
-        if held is not None:  # a hold network's held window: nothing built, as a forced move
-            return held
-        dec = _build_decision(state, seat, self.deck_ctx, horizon, self.hold_ctx)
+        window, hold_ctx = self._hold_window(state, seat)
+        if window == holds_mod.HELD:  # a hold network's held window: nothing built, as a forced move
+            return HELD_PASS
+        dec = _build_decision(state, seat, self.deck_ctx, horizon, hold_ctx)
         if dec.sole_action is not None:  # forced: no forward, no record read, the recurrent state unchanged
             self._note_choice(state, seat, dec, dec.sole_action)
             return DecisionResult(_executor_for(state, dec.sole_action, dec.fixed_table, dec.identities), None, None,

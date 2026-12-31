@@ -39,8 +39,8 @@ its result becomes a line in `LEDGER.md`. Citations such as R12 G5 are the docum
      design was wrong, since a hold never covered the agent's own turn.
    - **Next: holds v2** (specified and agreed 2026-12-31). The agent can choose to pass every window until it must
      decide (a trigger, its attack) or the opponent does something. It has two holds: until its own main phase, or
-     until the opponent's end step. Its implementation plan comes first, then a rebuild over v1's code, then two new
-     runs. v1's two agents are deleted once v2 is built.
+     until the opponent's end step. Its plan (`experiments/2026-12-31_holds_v2.md`) was approved and built on
+     2026-12-31, over v1's code; two new runs come next, under v1's names. v1's two agents are deleted.
    - Cost: two to three days of work; about 14 hours of training.
 4. **Teach the agent to read its record: auxiliary targets** (owner, 2026-12-24: the opponent's hand, the experiment
    after the memory record; owner, 2026-12-27: widened to a training mechanism for reading the record). The true
