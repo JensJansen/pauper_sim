@@ -33,7 +33,7 @@ from rl.decision.agent import DecisionResult, SeatAgent, _forward
 from rl.league.league_runner import HORIZON
 from rl.model.deck import SCALAR_FEATURE_DIM
 from rl.rewards import flat_win_loss_reward
-from rl.training.train import _constant_pairing, collect_rollout
+from rl.training.train import constant_pairing, collect_rollout
 
 DECK = "dmir_terror"
 SEED = 0  # play_matchups' default, which compare_arms uses
@@ -92,7 +92,7 @@ def play_games(arm, base, deck_ctx, decklist, n_games, seed):
         sink.clear()
         game[0] += 1
 
-    pairing = _constant_pairing(agents, [decklist] * 2, [flat_win_loss_reward()] * 2, ["seat0", "seat1"])
+    pairing = constant_pairing(agents, [decklist] * 2, [flat_win_loss_reward()] * 2, ["seat0", "seat1"])
     collect_rollout(pairing, n_games, HORIZON, random.Random(seed), device="cpu", record=False, greedy=True,
                     on_game_end=on_game_end)
     return rows
@@ -102,8 +102,8 @@ def run_task(job):
     """Worker: one (arm, baseline, id, chunk)'s games; returns (job, rows)."""
     arm, base, ident, chunk, n_games = job
     torch.set_num_threads(1)
-    decklists, _vocab, deck_ctxs, _tables = play._pool()
-    nets = [play._load(str(CHECKPOINTS_DIR / name), DECK, ident) for name in (arm, base)]
+    decklists, _vocab, deck_ctxs, _tables = play.pool()
+    nets = [play.load(str(CHECKPOINTS_DIR / name), DECK, ident) for name in (arm, base)]
     assert nets[0][0].encoder.facts and not nets[1][0].encoder.facts, "the arms are facts networks, the baselines not"
     return job, play_games(nets[0], nets[1], deck_ctxs[DECK], decklists[DECK], n_games,
                            play.matchup_seed(SEED, DECK, DECK, chunk))

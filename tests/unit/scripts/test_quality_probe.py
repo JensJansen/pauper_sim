@@ -27,7 +27,7 @@ def world():
     mp.chdir(SRC)  # build_pool's data paths are relative to src/
     try:
         torch.manual_seed(0)
-        decklists, vocab, deck_ctxs, tables = play._pool()
+        decklists, vocab, deck_ctxs, tables = play.pool()
         net = league_runner.build_deck_net(vocab.size, len(tables[DECK]), (8, 8), ENC).eval()
         yield net, decklists[DECK], deck_ctxs[DECK]
     finally:

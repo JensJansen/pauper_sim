@@ -1,5 +1,6 @@
 """Shared JSON-config loader for training scripts (run_league.py,
-analysis/mulligan_retrain/train_mulligan.py).
+run_training_pipeline.py, analysis/eval/run_best_response.py,
+analysis/eval/run_lr_decay.py).
 
 Lives in src/, same convention as repo_paths.py: stdlib-only, so importing it
 never pulls in torch, and any caller with src/ already on sys.path can

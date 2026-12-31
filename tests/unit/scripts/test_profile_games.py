@@ -23,7 +23,7 @@ def setup():
     mp.chdir(SRC)  # build_pool's data paths are relative to src/
     try:
         torch.manual_seed(0)
-        decklists, vocab, deck_ctxs, tables = play._pool()
+        decklists, vocab, deck_ctxs, tables = play.pool()
         encoder = {"d_model": 8, "n_heads": 2, "n_layers": 1, "dim_feedforward": 16}
         nets = {d: league_runner.build_deck_net(vocab.size, len(tables[d]), (8, 8), encoder) for d in DECKS}
 

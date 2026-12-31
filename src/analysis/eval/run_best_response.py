@@ -62,7 +62,7 @@ def exploit(src, out, deck, roster, games_per_iteration, n_iterations, age_every
     `age_every` games, keeping each age under out/ages/<games>/<deck>/."""
     for d in roster:
         _copy_agent(src / d, out / d)
-    net, mnet = play._load(str(src), deck)
+    net, mnet = play.load(str(src), deck)
     ckpt_io.save_snapshot(str(out / deck / "snapshot_0.pt"), net, mnet)
     start = json.loads((src / "progress.json").read_text())["cumulative_games_per_deck"]
     chunk, done = max(1, age_every // games_per_iteration), 0

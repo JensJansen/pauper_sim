@@ -41,6 +41,13 @@ def wilson_interval(t, z=Z95):
     return (centre - half, centre + half)
 
 
+def format_score(results):
+    """Side a's score over MatchupResults with its Wilson interval and game count, as one fixed-width string."""
+    t = tally(results)
+    lo, hi = wilson_interval(t)
+    return f"{t.score:5.1%} [{lo:5.1%},{hi:5.1%}] n={t.games}"
+
+
 def diff_interval(t1, t2, z=Z95):
     """(score1 - score2, low, high): normal-approximation interval for the difference of two independent tallies.
     Independent is conservative for a paired design (shared seeds make the arms mildly positively correlated,

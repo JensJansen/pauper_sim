@@ -37,6 +37,7 @@ import torch
 
 import game
 from game.state import GameState, PlayerState
+from evaluation import play
 from rl.model.arch import pad_token_batch
 from rl.model.features import build_token_set
 
@@ -235,7 +236,7 @@ def run(ctx):
     per_deck_tables = {}
     for deck in ctx.train_decks:
         table = _rate_table(by_deck.get(deck, {}))
-        _net, mnet = _common.load_deck_net(ctx.primary_league_dir, deck, ctx.vocab, ctx.fixed_tables[deck])
+        _net, mnet = play.load_live(ctx.primary_league_dir, deck, ctx.vocab, ctx.fixed_tables[deck])
         probe_table = _probe_table(mnet, ctx.decklists[deck], ctx.vocab)
         per_deck_tables[deck] = {"by_land_count": table, "probe_hands": probe_table}
         payload = {"check": NAME, "primary_league": ctx.primary_league_name, "deck": deck,

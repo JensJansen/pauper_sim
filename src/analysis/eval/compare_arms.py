@@ -20,14 +20,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from evaluation import history
 from evaluation.matchups import AgentRef, Matchup, available_decks
 from evaluation.play import play_matchups
-from evaluation.stats import tally, wilson_interval
+from evaluation.stats import format_score
 from repo_paths import CHECKPOINTS_DIR
-
-
-def _fmt(results):
-    t = tally(results)
-    lo, hi = wilson_interval(t)
-    return f"{t.score:5.1%} [{lo:5.1%},{hi:5.1%}] n={t.games}"
 
 
 def main():
@@ -58,8 +52,8 @@ def main():
     print(f"{args.a} vs {args.b}, snapshot ids {ids} (~{[history.games_at(i, 192) for i in ids]} games/deck)"
           + (f" vs B ids {b_ids} (~{[history.games_at(j, 192) for j in b_ids]})" if b_ids != ids else ""))
     for d in decks:
-        print(f"  {d:16s} {_fmt([r for r in results if r.a.deck == d])}")
-    print(f"  POOLED           {_fmt(results)}", flush=True)
+        print(f"  {d:16s} {format_score([r for r in results if r.a.deck == d])}")
+    print(f"  POOLED           {format_score(results)}", flush=True)
     if args.out:
         rows = [{"deck": r.a.deck, "snapshot": r.a.snapshot, "games": r.games, "a_wins": r.a_wins,
                  "b_wins": r.b_wins, "no_winner": r.no_winner} for r in results]

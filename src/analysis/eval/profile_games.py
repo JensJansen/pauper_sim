@@ -64,15 +64,39 @@ def timed_decisions(record):
         SeatAgent.decide = original
 
 
+def episode_spans(buf):
+    """[(start, end)] of each episode in a RolloutBuffer (it ends where `done` is True; a trailing run with no `done` is
+    no episode)."""
+    spans, start = [], 0
+    for i, done in enumerate(buf.done):
+        if done:
+            spans.append((start, i + 1))
+            start = i + 1
+    return spans
+
+
 def episode_lengths(buf):
     """Recorded transitions per episode (an episode ends where `done` is True)."""
-    lengths, run = [], 0
-    for done in buf.done:
-        run += 1
-        if done:
-            lengths.append(run)
-            run = 0
-    return lengths
+    return [end - start for start, end in episode_spans(buf)]
+
+
+def play_pairings(make_agents, decks, decklists, games_per_pairing, horizon, seed, record_as, on_game_end=None):
+    """Yields (a, b, buffers, played) for every ordered pair (a, b) of `decks`, in order, after playing games_per_pairing
+    recorded games of it (sampled play, deploy_reward_v6 for both seats, the pair's own seeded game RNG).
+    make_agents(a, b) returns the two seats' agents and is called once per pair, just before its games; record_as(a, b)
+    returns the two seats' buffer labels (None: not recorded). It neither seeds torch nor sets the thread count: the
+    callers do (their draws and float sums depend on it)."""
+    from rl.rewards import deploy_reward_v6
+    from rl.training.train import collect_rollout, constant_pairing
+
+    for i, a in enumerate(decks):
+        for j, b in enumerate(decks):
+            pairing = constant_pairing(make_agents(a, b), [decklists[a], decklists[b]], [deploy_reward_v6] * 2,
+                                       record_as(a, b))
+            buffers, _mulligan, played = collect_rollout(
+                pairing, games_per_pairing, horizon, random.Random(seed * 1009 + i * 31 + j), device="cpu", record=True,
+                on_game_end=on_game_end)
+            yield a, b, buffers, played
 
 
 def play_all(make_agent, decks, decklists, games_per_pairing, horizon, seed, lengths_by_deck=None, turns=None):
@@ -81,23 +105,17 @@ def play_all(make_agent, decks, decklists, games_per_pairing, horizon, seed, len
     lengths_by_deck / turns when given."""
     import torch
 
-    from rl.rewards import deploy_reward_v6
-    from rl.training.train import _constant_pairing, collect_rollout
-
     torch.set_num_threads(1)
     torch.manual_seed(seed)
     n = 0
-    for i, a in enumerate(decks):
-        for j, b in enumerate(decks):
-            pairing = _constant_pairing([make_agent(a), make_agent(b)], [decklists[a], decklists[b]],
-                                        [deploy_reward_v6] * 2, [a, b if b != a else a + "#2"])
-            buffers, _mulligan, played = collect_rollout(
-                pairing, games_per_pairing, horizon, random.Random(seed * 1009 + i * 31 + j), device="cpu", record=True,
-                on_game_end=(lambda state: turns.append(state.turn_number)) if turns is not None else None)
-            n += played
-            if lengths_by_deck is not None:
-                for bucket, buf in buffers.items():
-                    lengths_by_deck[bucket.replace("#2", "")].extend(episode_lengths(buf))
+    for _a, _b, buffers, played in play_pairings(
+            lambda a, b: [make_agent(a), make_agent(b)], decks, decklists, games_per_pairing, horizon, seed,
+            lambda a, b: [a, b if b != a else a + "#2"],
+            on_game_end=(lambda state: turns.append(state.turn_number)) if turns is not None else None):
+        n += played
+        if lengths_by_deck is not None:
+            for bucket, buf in buffers.items():
+                lengths_by_deck[bucket.replace("#2", "")].extend(episode_lengths(buf))
     return n
 
 
@@ -159,10 +177,10 @@ def main(argv=None):
     from rl.league import league_runner
 
     decks = args.decks.split(",") if args.decks else available_decks(str(league_dir))
-    decklists, _vocab, deck_ctxs, _tables = play._pool()
+    decklists, _vocab, deck_ctxs, _tables = play.pool()
 
     def make_agent(deck):
-        net, mulligan = play._load(str(league_dir), deck)
+        net, mulligan = play.load(str(league_dir), deck)
         return SeatAgent(net, mulligan, deck_ctxs[deck])
 
     report = profile_games(make_agent, decks, decklists, args.games, league_runner.HORIZON, args.seed)

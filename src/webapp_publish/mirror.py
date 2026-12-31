@@ -68,8 +68,8 @@ WRITE_LOCK = threading.RLock()
 
 
 def review_replay_path(league_name, cumulative_games):
-    """Where primary_round_robin_review writes a tick's replay: one folder per
-    league, `logs/replays/<league>/round_robin_review_<N>games.json`. Resolved
+    """Where validation/round_robin_primary.py writes a tick's review replay
+    (meta check "primary_round_robin_review"): one folder per league, `logs/replays/<league>/round_robin_review_<N>games.json`. Resolved
     from WEBAPP_DIR at call time (tests monkeypatch it)."""
     return WEBAPP_DIR / "logs" / "replays" / league_name / f"round_robin_review_{cumulative_games}games.json"
 

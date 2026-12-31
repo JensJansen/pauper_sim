@@ -33,8 +33,8 @@ def check(league_dir, decks, train, games, in_flight, seed=0, checkpoint_rate=0.
     from rl.training import batched
     from rl.training.train import _make_league_pairing
 
-    decklists, _vocab, deck_ctxs, _tables = play._pool()
-    loaded = {d: play._load(league_dir, d) for d in decks}
+    decklists, _vocab, deck_ctxs, _tables = play.pool()
+    loaded = {d: play.load(league_dir, d) for d in decks}
     nets, mulls = {d: n for d, (n, _m) in loaded.items()}, {d: m for d, (_n, m) in loaded.items()}
     shadow = batched.Shadow()
     per_deck = {}

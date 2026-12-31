@@ -112,7 +112,7 @@ Each would silently corrupt an interleaved run.
 1. **The snapshot opponent's agent is shared across games.** `LeaguePool.load_snapshot_agent` caches one `SeatAgent`
    per snapshot file, and that agent holds its GRU state, previous action, previous pointer and record caches keyed
    only by seat. Two in-flight games against the same snapshot would share that state. The `reset()` at one game's start
-   would also wipe the other's. A constant pairing (`_constant_pairing`) reuses its agents the same way. Fix: in the
+   would also wipe the other's. A constant pairing (`constant_pairing`) reuses its agents the same way. Fix: in the
    batched path every game gets its own `SeatAgent` objects over the shared networks. A mirror keeps one agent for both
    seats within its game.
 2. **The pairing reports its opponent through one shared dict.** `_make_league_pairing` overwrites `choice_sink` on

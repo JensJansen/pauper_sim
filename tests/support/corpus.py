@@ -38,7 +38,7 @@ from rl.league.league_runner import build_deck_net
 from rl.model import features as F
 from rl.rewards import flat_win_loss_reward
 from rl.roster import build_pool
-from rl.training.train import _constant_pairing, collect_rollout
+from rl.training.train import constant_pairing, collect_rollout
 from support.paths import REPO, SRC  # noqa: F401
 
 
@@ -523,8 +523,8 @@ def build_corpus(games_per_pair=1, horizon=60, seed=0, metamorphic_every=3, deck
         frames, counter, rng = [], {"i": 0, "game": 0, "in_game": 0}, random.Random(seed)
         real_build = agent_mod._build_decision
 
-        def recording_build(state, seat, deck_ctx, hz):
-            dec = real_build(state, seat, deck_ctx, hz)
+        def recording_build(state, seat, deck_ctx, hz, *hold):  # *hold: SeatAgent.begin's hold_ctx (None here)
+            dec = real_build(state, seat, deck_ctx, hz, *hold)
             counter["i"] += 1
             kind = state.pending_resolution["kind"] if state.pending_resolution else None
             keep = FORCED_KEEP_PROB if dec.sole_action is not None else KEEP_PROB.get(kind, 1.0)
@@ -541,7 +541,7 @@ def build_corpus(games_per_pair=1, horizon=60, seed=0, metamorphic_every=3, deck
                 for _g in range(games_per_pair):
                     counter["game"] += 1
                     counter["in_game"] = 0
-                    pairing = _constant_pairing([agents[a], agents[b]], [decklists[a], decklists[b]],
+                    pairing = constant_pairing([agents[a], agents[b]], [decklists[a], decklists[b]],
                                                 [flat_win_loss_reward()] * 2, ["m", "m"])
                     collect_rollout(pairing, 1, horizon=horizon, rng=random.Random(seed * 1000 + counter["game"]), device="cpu")
         finally:

@@ -87,8 +87,8 @@ def test_available_decks_lists_decks_with_a_live_checkpoint_sorted(tmp_path):
 def test_play_chunk_loads_the_snapshot_each_side_names(monkeypatch):
     seen = []
     monkeypatch.setattr(play, "collect_rollout", lambda *a, **k: None)
-    monkeypatch.setattr(play, "_load", lambda *args: seen.append(args) or (None, None))
-    monkeypatch.setattr(play, "_pool", lambda: ({"a": [], "b": []}, None, {"a": None, "b": None}, None))
+    monkeypatch.setattr(play, "load", lambda *args: seen.append(args) or (None, None))
+    monkeypatch.setattr(play, "pool", lambda: ({"a": [], "b": []}, None, {"a": None, "b": None}, None))
     monkeypatch.setattr(play, "SeatAgent", lambda *a: None)
     play._play_chunk((("d", "a", 7), ("e", "b", None), 1, 1, True, 30))
     play._play_chunk((("d", "a"), ("e", "b"), 1, 1, True, 30))  # the pre-snapshot task shape still works

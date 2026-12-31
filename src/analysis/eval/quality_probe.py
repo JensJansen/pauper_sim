@@ -66,7 +66,7 @@ from rl.model.arch import pad_token_batch
 from rl.model.deck import LIFE_AT, LIFE_FINE_AT
 from rl.model.mulligan import MulliganNet
 from rl.rewards import deploy_reward_v6
-from rl.training.train import _constant_pairing, collect_rollout
+from rl.training.train import constant_pairing, collect_rollout
 from validation.mulligan_audit import build_probe_hands_sampled, probe_land_count_stats
 
 CHUNK = 25
@@ -369,7 +369,7 @@ def play_mirror(subject, opponent, decklist, n_games, seed, horizon=league_runne
                 "usage": dict(getattr(ag, "usage", {}))})
         games.append(rec)
 
-    pairing = _constant_pairing(agents, [decklist, decklist], [deploy_reward_v6] * 2, [None, None])
+    pairing = constant_pairing(agents, [decklist, decklist], [deploy_reward_v6] * 2, [None, None])
     collect_rollout(pairing, n_games, horizon, random.Random(seed), device="cpu", record=False, greedy=True,
                     on_game_end=on_game_end)
     return games
@@ -385,8 +385,8 @@ def run_chunk(task):
     torch.set_num_threads(1)
     s = chunk_seed(seed, deck, c)
     torch.manual_seed(s)
-    decklists, vocab, deck_ctxs, _tables = play._pool()
-    net, mul = play._load(league_dir, deck, snapshot)
+    decklists, vocab, deck_ctxs, _tables = play.pool()
+    net, mul = play.load(league_dir, deck, snapshot)
     subject = ProbeAgent(net, mul, deck_ctxs[deck], mode, instrument=True)
     opponent = ProbeAgent(net, mul, deck_ctxs[deck], "none", instrument=(mode == "none"))
     games = play_mirror(subject, opponent, decklists[deck], n_games, s)

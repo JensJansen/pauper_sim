@@ -130,7 +130,7 @@ def _digest(path):
 def test_a_reset_branch_resets_exactly_the_dead_units_and_leaves_the_source_untouched(tmp_path, monkeypatch):
     monkeypatch.chdir(SRC)  # build_pool's data paths are relative to src/
     torch.manual_seed(0)
-    _decklists, vocab, _ctxs, tables = play._pool()
+    _decklists, vocab, _ctxs, tables = play.pool()
     encoder = {"d_model": 32, "n_heads": 2, "n_layers": 2, "dim_feedforward": 32}
     src, dst = tmp_path / "src", tmp_path / "dst"
     killed = {"ffn_first": [10, 11, 12, 13], "ffn_last": [0, 1, 2, 3, 4, 5]}

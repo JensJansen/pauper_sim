@@ -23,7 +23,7 @@ from rl.model.arch import encoder_kwargs_from_state_dict
 from rl.rewards import flat_win_loss_reward
 from rl.roster import build_pool
 from rl.training.ppo import pass_rows_correction, ppo_update
-from rl.training.train import _constant_pairing, collect_rollout
+from rl.training.train import constant_pairing, collect_rollout
 
 SMALL = {"d_model": 16, "n_heads": 2, "n_layers": 1, "dim_feedforward": 32}
 DECKS = ("dmir_terror", "elves")
@@ -46,7 +46,7 @@ def _net(deck, hold, seed=0):
 
 def _play(agents, n_games, seed=0, on_game_end=None):
     decklists = _pool()[0]
-    pairing = _constant_pairing(agents, [decklists[d] for d in DECKS], [flat_win_loss_reward()] * 2, list(DECKS))
+    pairing = constant_pairing(agents, [decklists[d] for d in DECKS], [flat_win_loss_reward()] * 2, list(DECKS))
     return collect_rollout(pairing, n_games, HORIZON, random.Random(seed), device="cpu", on_game_end=on_game_end)
 
 
@@ -174,7 +174,7 @@ def test_a_mirror_keeps_one_hold_per_seat_and_reset_drops_them():
     ctxs, decklists = _pool()[2], _pool()[0]
     agent = SeatAgent(_net("dmir_terror", True), AlwaysKeep(), ctxs["dmir_terror"])
     seen = []
-    pairing = _constant_pairing([agent, agent], [decklists["dmir_terror"]] * 2, [flat_win_loss_reward()] * 2,
+    pairing = constant_pairing([agent, agent], [decklists["dmir_terror"]] * 2, [flat_win_loss_reward()] * 2,
                                 ["dmir_terror"] * 2)
     collect_rollout(pairing, 1, HORIZON, random.Random(0), device="cpu",
                     on_game_end=lambda state: seen.append(dict(agent.holds)))

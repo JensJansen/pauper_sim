@@ -31,8 +31,8 @@ def _agent_factory(league, deck, snapshot):
     from rl.decision.agent import SeatAgent
 
     def make():
-        net, mnet = play._load(league, deck, snapshot)
-        return SeatAgent(net, mnet, play._pool()[2][deck])
+        net, mnet = play.load(league, deck, snapshot)
+        return SeatAgent(net, mnet, play.pool()[2][deck])
     return make
 
 
@@ -45,7 +45,7 @@ def _record_deck(job):
 
     torch.set_num_threads(1)
     torch.manual_seed(seed)
-    decklists, vocab, deck_ctxs, tables = play._pool()
+    decklists, vocab, deck_ctxs, tables = play.pool()
     factories = {}
     for d in decks:
         for label, sid, _games in history.at_ages(league, d, ref_ages, games_per_snapshot):
@@ -65,11 +65,11 @@ def _run_deck(job):
     from rl.league import league_runner
 
     torch.set_num_threads(1)
-    _decklists, vocab, _ctxs, tables = play._pool()
+    _decklists, vocab, _ctxs, tables = play.pool()
     probe = load_probe(os.path.join(probes_dir, f"probe_{deck}.pkl.gz"), vocab, tables[deck])
 
     def dists(snapshot):
-        net, _mnet = play._load(league, deck, snapshot)
+        net, _mnet = play.load(league, deck, snapshot)
         return probe_distributions(net, probe)
 
     pts = history.at_ages(league, deck, ages, games_per_snapshot)

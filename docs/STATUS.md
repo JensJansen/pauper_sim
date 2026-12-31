@@ -35,11 +35,25 @@ Where things stand. Update it when any of these change.
   `small_hold_b`, trained and read out by 2026-12-31 10:28 (the plan's Results): the mechanism works as built (the
   upkeep habit gone, those plays moved to the main phase, 41 to 56% of priority windows asked), and strength is level
   with the baselines (pooled SS 49.4% [48.5, 50.2]), except `dmir_terror`, which loses (45.3% [43.7, 47.0]), as test
-  C's arms did there. **Waiting for the owner's verdict.** Still open: the owner's decision on the record after test C; new reference
+  C's arms did there. **The owner's verdict (2026-12-31): the design was wrong.** It woke the agent at every window
+  of its own main phases, so a hold never covered its own turn. Holds v2, a hold that passes every window until the
+  agent must decide or the opponent acts, was specified and agreed the same day; its implementation plan is next, and
+  v1's two agents are deleted once v2 is built. Still open: the owner's decision on the record after test C; new reference
   agents frozen from `small_c` and `small_c_b`. Later: the memory arm's write-up, the behavior probes on the leagues
   and the auxiliary targets' design.
-- **Running:** the deferred eval cleanup (owner, 2026-12-31: one subagent; a refactor that changes no behavior),
-  since 10:31 on 2026-12-31. The holds runs trained 2026-12-30 22:10 to 2026-12-31 09:43 (`small_hold` in two
+- **Running:** nothing. The deferred eval cleanup (owner, 2026-12-31: one subagent; a refactor that changes no
+  behavior) was done on 2026-12-31:
+  - three stale comments;
+  - `evaluation.play.load`, `pool` and `load_live` made public, with `validation/_common.load_deck_net` folded into
+    `load_live` (A5);
+  - one score formatter, `evaluation.stats.format_score` (A6);
+  - one recorded game loop, `analysis/eval/profile_games.play_pairings` (A7);
+  - `rl.training.train.constant_pairing` made public (B2).
+
+  A8 was dropped as moot, and so was the seed-scheme unification; B4 waits for the config-key fix. Checks:
+  `unit_health`, `compare_arms` and the defer probe reproduce byte for byte, and `profile_games` matches on every key
+  but timing. The same commit fixes the encoder suite's corpus wrapper: the holds commit (`f28fba3`) broke it, and 42
+  encoder tests had errored since 2026-12-30. The holds runs trained 2026-12-30 22:10 to 2026-12-31 09:43 (`small_hold` in two
   parts, the health gate passed between them: KL 0.0081, EV 0.745, no NaN rows, no inactive or saturated units, 0.89 x
   the baselines' iteration time), their readouts to 10:28. The holds plan's step 1, the defer-upkeep probe on test C's six agents, ran 20:47 to 21:22
   on 2026-12-30: no measurable cost of the upkeep habit (+0.6 points, 95% −0.4 to +1.6). Test C's training ran from 20:10 on 2026-12-28 to 12:29 on 2026-12-30, its readouts to 14:32,

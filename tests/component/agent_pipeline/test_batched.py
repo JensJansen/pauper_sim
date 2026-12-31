@@ -27,7 +27,7 @@ from rl.model.mulligan import MulliganNet
 from rl.rewards import deploy_reward_v6
 from rl.roster import build_pool
 from rl.training import batched as B
-from rl.training.train import RolloutBuffer, _constant_pairing, collect_rollout, collect_rollout_league
+from rl.training.train import RolloutBuffer, constant_pairing, collect_rollout, collect_rollout_league
 
 DECKS = ("elves", "rakdos_madness")
 HORIZON = 14
@@ -61,7 +61,7 @@ def _nets(kind, seed=0):
 def _pairing(nets, mulls):
     decklists, _vocab, ctxs, _tables = _pool()
     agents = [SeatAgent(nets[d], mulls[d], ctxs[d]) for d in DECKS]
-    return _constant_pairing(agents, [decklists[d] for d in DECKS], [deploy_reward_v6] * 2, list(DECKS))
+    return constant_pairing(agents, [decklists[d] for d in DECKS], [deploy_reward_v6] * 2, list(DECKS))
 
 
 def _seeds(seed, n=N_GAMES):

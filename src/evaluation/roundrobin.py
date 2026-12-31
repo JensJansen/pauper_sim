@@ -25,7 +25,7 @@ def run_round_robin(league_dir, eval_decks, games_per_pairing, greedy=True, seed
     executor: each pairing's games are seeded from (seed, the two deck names, chunk) -- see play.matchup_seed.
     seed=None draws a fresh one."""
     league_dir = league_dir or league_runner.LEAGUE_DIR
-    deck_names = list(play._pool()[0])
+    deck_names = list(play.pool()[0])
     decks = list(matchup) if matchup else (list(eval_decks) if eval_decks else deck_names)
     assert set(decks) <= set(deck_names), f"eval decks {decks} not all in roster {deck_names}"
     pairs = [tuple(matchup)] if matchup else list(itertools.combinations_with_replacement(decks, 2))

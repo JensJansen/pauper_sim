@@ -173,7 +173,7 @@ def _winner_only_burn_for(reward_fns):
     return [bool(getattr(reward_fns[s], "mana_burn_winner_only", False)) for s in (0, 1)]
 
 
-def _constant_pairing(agents, decklists, reward_fns, record_as):
+def constant_pairing(agents, decklists, reward_fns, record_as):
     """A pairing that yields the SAME layout every game -- mirror, cross-matchup,
     or a fixed A-vs-B matchup. (League resampling is _make_league_pairing.)"""
     def pairing(rng):

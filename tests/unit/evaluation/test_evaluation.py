@@ -59,8 +59,8 @@ def test_play_counts_winners_by_seat(monkeypatch):
             on_game_end(SimpleNamespace(winner=w))
 
     monkeypatch.setattr(play, "collect_rollout", fake_rollout)
-    monkeypatch.setattr(play, "_load", lambda *_: (None, None))
-    monkeypatch.setattr(play, "_pool", lambda: ({"a": [], "b": []}, None, {"a": None, "b": None}, None))
+    monkeypatch.setattr(play, "load", lambda *_: (None, None))
+    monkeypatch.setattr(play, "pool", lambda: ({"a": [], "b": []}, None, {"a": None, "b": None}, None))
     monkeypatch.setattr(play, "SeatAgent", lambda *a: None)
     assert play._play_chunk((("d", "a"), ("d", "b"), 4, 1, True, 30)) == (2, 1, 1)
 

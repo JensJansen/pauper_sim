@@ -29,7 +29,7 @@ from rl.model.features import TOKEN_FEATURE_DIM
 from rl.model.record_tokens import DEFAULT_MEMORY_KINDS, RecordTape, pad_tapes, window
 from rl.rewards import flat_win_loss_reward
 from rl.roster import build_pool
-from rl.training.train import _constant_pairing, collect_rollout
+from rl.training.train import constant_pairing, collect_rollout
 
 SMALL = {"d_model": 16, "n_heads": 2, "n_layers": 1, "dim_feedforward": 32}
 DECKS = ("elves", "rakdos_madness")  # two decks, so each network plays one seat and records into its own bucket
@@ -51,7 +51,7 @@ def _agents(memory=True, memory_events=512, seed=0):
 
 def _collect(agents, n_games, seed, record=True):
     decklists = _pool()[0]
-    pairing = _constant_pairing(agents, [decklists[d] for d in DECKS], [flat_win_loss_reward()] * 2, list(DECKS))
+    pairing = constant_pairing(agents, [decklists[d] for d in DECKS], [flat_win_loss_reward()] * 2, list(DECKS))
     return collect_rollout(pairing, n_games, HORIZON, random.Random(seed), device="cpu", record=record)
 
 

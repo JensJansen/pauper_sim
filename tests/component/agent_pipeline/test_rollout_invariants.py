@@ -18,7 +18,7 @@ from rl.league.league_runner import build_deck_net
 from rl.model.features import CardVocab
 from rl.rewards import flat_win_loss_reward
 from rl.roster import TOKEN_DEFS
-from rl.training.train import _constant_pairing, collect_rollout
+from rl.training.train import constant_pairing, collect_rollout
 
 ENC = {"d_model": 32, "n_heads": 2, "n_layers": 2, "dim_feedforward": 64}
 
@@ -37,7 +37,7 @@ def _run(deck_a, deck_b, record_as, n_games=4, horizon=60, seed=0):
     if same:
         agents = agents * 2
     winners = []
-    pairing = _constant_pairing(agents, lists, [flat_win_loss_reward()] * 2, record_as)
+    pairing = constant_pairing(agents, lists, [flat_win_loss_reward()] * 2, record_as)
     buffers, _mull, played = collect_rollout(pairing, n_games, horizon, random.Random(seed), device="cpu",
                                              on_game_end=lambda state: winners.append(state.winner))
     return buffers, winners, played

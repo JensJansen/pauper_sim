@@ -25,12 +25,12 @@ for such a network; the gate holds it, like ffn_last, to at most 10% near-inacti
 import argparse
 import json
 import os
-import random
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+from analysis.eval.profile_games import episode_spans, play_pairings
 from repo_paths import CHECKPOINTS_DIR, SRC_DIR
 
 THRESHOLD = 0.025  # "low activity" / "constant" cut, as a fraction of the layer's mean
@@ -60,16 +60,6 @@ def layer_stats(acts, saturated=False):
     if saturated:
         out["saturated_frac"] = float((mean_abs > SATURATED).float().mean())
     return out
-
-
-def episode_spans(buf):
-    """[(start, end)] of each episode in a RolloutBuffer (it ends where `done` is True)."""
-    spans, start = [], 0
-    for i, done in enumerate(buf.done):
-        if done:
-            spans.append((start, i + 1))
-            start = i + 1
-    return spans
 
 
 def _episode_memory(encoder, steps):
@@ -157,21 +147,19 @@ def collect_states(league_dir, decks, games_per_pairing, seed):
 
     from evaluation import play
     from rl.decision.agent import SeatAgent
-    from rl.rewards import deploy_reward_v6
-    from rl.training.train import _constant_pairing, collect_rollout
 
-    decklists, _vocab, deck_ctxs, _tables = play._pool()
+    decklists, _vocab, deck_ctxs, _tables = play.pool()
+
+    def make_agents(a, b):  # per pair, a then b: a deck's first (cached) load draws torch's RNG just before its first games
+        net_a, mull_a = play.load(league_dir, a)
+        net_b, mull_b = play.load(league_dir, b)
+        return [SeatAgent(net_a, mull_a, deck_ctxs[a]), SeatAgent(net_b, mull_b, deck_ctxs[b])]
+
     torch.manual_seed(seed)
     out = {deck: [] for deck in decks}
-    for i, a in enumerate(decks):
-        for j, b in enumerate(decks):
-            net_a, mull_a = play._load(league_dir, a)
-            net_b, mull_b = play._load(league_dir, b)
-            agents = [SeatAgent(net_a, mull_a, deck_ctxs[a]), SeatAgent(net_b, mull_b, deck_ctxs[b])]
-            pairing = _constant_pairing(agents, [decklists[a], decklists[b]], [deploy_reward_v6] * 2, [a, None])
-            got, _mulligan, _played = collect_rollout(pairing, games_per_pairing, 120, random.Random(seed * 1009 + i * 31 + j),
-                                                      device="cpu", record=True)
-            out[a].append(got[a])
+    for a, _b, got, _played in play_pairings(make_agents, decks, decklists, games_per_pairing, 120, seed,
+                                             lambda a, b: [a, None]):
+        out[a].append(got[a])
     return out
 
 
@@ -183,7 +171,7 @@ def measure(league_dir, ids, decks, states):
     for ident in ids:
         results[ident] = {}
         for deck in decks:
-            net, _mulligan = play._load(league_dir, deck, None if ident == "live" else int(ident))
+            net, _mulligan = play.load(league_dir, deck, None if ident == "live" else int(ident))
             net.eval()
             acts = replay_activations(net, states[deck])
             results[ident][deck] = {"states": int(acts["gru_out"].shape[0])}

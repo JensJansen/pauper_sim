@@ -24,7 +24,7 @@ from rl.model.arch import SetTransformer, pad_token_batch
 from rl.model.deck import DeckNetwork
 from rl.model.features import CardVocab
 from rl.rewards import flat_win_loss_reward
-from rl.training.train import _constant_pairing, collect_rollout
+from rl.training.train import constant_pairing, collect_rollout
 
 DECKLIST = pathlib.Path(__file__).resolve().parents[3] / "data" / "mono_red_madness.txt"  # absolute: this module-scoped fixture runs before the per-test chdir into src/
 N_GAMES = 3
@@ -66,7 +66,7 @@ def captured():
     net = DeckNetwork(encoder, non_targeting_n_actions=len(fixed_table), trunk_hidden=(32, 32))
     net.eval()
     agent = SeatAgent(net, AlwaysKeep(), (vocab, fixed_table))
-    pairing = _constant_pairing([agent, agent], [decklist, decklist], [flat_win_loss_reward()] * 2, ["m", "m"])
+    pairing = constant_pairing([agent, agent], [decklist, decklist], [flat_win_loss_reward()] * 2, ["m", "m"])
 
     decisions = []
     real_build = agent_mod._build_decision

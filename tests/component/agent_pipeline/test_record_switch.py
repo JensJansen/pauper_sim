@@ -14,7 +14,7 @@ from rl.decision.agent import PREGAME_KINDS, AlwaysKeep, SeatAgent, _build_decis
 from rl.league.league_runner import build_deck_net
 from rl.rewards import flat_win_loss_reward
 from rl.roster import build_pool
-from rl.training.train import _constant_pairing, collect_rollout
+from rl.training.train import constant_pairing, collect_rollout
 
 SMALL = {"d_model": 16, "n_heads": 2, "n_layers": 1, "dim_feedforward": 32}
 DECKS = ("elves", "rakdos_madness")
@@ -53,7 +53,7 @@ def test_the_record_is_on_iff_an_agent_of_the_game_reads_it(monkeypatch):
              ((mem[0], base[1]), ("on", 0)), ((mem[0], mem[1]), ("on", 0)), ((base[0], facts[1]), ("on", 0)),
              ((facts[0], base[1]), ("on", 0)), ((facts[0], mem[1]), ("on", 0))]
     for agents, want in cases:
-        pairing = _constant_pairing(list(agents), [decklists[d] for d in DECKS], [flat_win_loss_reward()] * 2,
+        pairing = constant_pairing(list(agents), [decklists[d] for d in DECKS], [flat_win_loss_reward()] * 2,
                                     list(DECKS))
         collect_rollout(pairing, 1, HORIZON, random.Random(0), device="cpu", record=False)
         assert passed[-1] == want, f"{[getattr(a, 'uses_record', None) for a in agents]}: record_log {passed[-1]}"

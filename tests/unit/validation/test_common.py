@@ -1,7 +1,8 @@
 """Self-check for validation/_common.py's path construction and JSON
 writing -- the plumbing every check module shares. Doesn't touch torch/game
-nets (load_deck_net isn't exercised here; tests/component/validation/
-test_mulligan_audit.py loads real checkpoints through it)."""
+nets (mulligan_audit's net loading, evaluation.play.load_live, isn't
+exercised here; tests/component/validation/test_mulligan_audit.py loads real
+checkpoints through it)."""
 import json
 from pathlib import Path
 

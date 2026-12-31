@@ -204,7 +204,7 @@ def test_decisions_log_their_weights_end_to_end_in_a_real_game():
     just fabricated inputs. A real game has plenty of forced (sole-legal)
     decisions too; those must never appear as decision_weights events."""
     from rl.rewards import flat_win_loss_reward
-    from rl.training.train import _constant_pairing, collect_rollout
+    from rl.training.train import constant_pairing, collect_rollout
 
     decklist = game.parse_decklist_file("../data/mono_red_madness.txt")
     token_defs = (game.BLOOD_TOKEN_CARD_DEF, game.ROBOT_TOKEN_CARD_DEF)  # mono_red_madness can mint both
@@ -214,7 +214,7 @@ def test_decisions_log_their_weights_end_to_end_in_a_real_game():
     shared = SetTransformer(vocab.size, d_model=16, n_heads=2, n_layers=1, dim_feedforward=32)
     net = DeckNetwork(shared, non_targeting_n_actions=len(fixed_table), trunk_hidden=(16, 16))
     agent = SeatAgent(net, AlwaysKeep(), deck_ctx)
-    pairing = _constant_pairing([agent, agent], [decklist, decklist],
+    pairing = constant_pairing([agent, agent], [decklist, decklist],
                                  [flat_win_loss_reward()] * 2, ["m", "m"])
 
     game_logs = []

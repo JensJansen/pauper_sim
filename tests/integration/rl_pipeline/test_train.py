@@ -37,7 +37,7 @@ from rl.training.ppo import ppo_update
 from rl.rewards import flat_win_loss_reward, with_dense_mana_burn_penalty
 from rl.training.train import (
     RolloutBuffer,
-    _constant_pairing,
+    constant_pairing,
     _make_on_mana_burn,
     _wants_mana_mistake,
     collect_rollout,
@@ -121,7 +121,7 @@ def test_mirror_selfplay_smoke():
     net_a, decklist_a, deck_ctx_a, reward_fn, rng = fx["net_a"], fx["decklist_a"], fx["deck_ctx_a"], fx["reward_fn"], fx["rng"]
     t0 = time.time()
     agent_a = SeatAgent(net_a, AlwaysKeep(), deck_ctx_a)
-    mirror_pairing = _constant_pairing([agent_a, agent_a], [decklist_a, decklist_a],
+    mirror_pairing = constant_pairing([agent_a, agent_a], [decklist_a, decklist_a],
                                        [reward_fn, reward_fn], ["m", "m"])
     buffers_by_deck, _mull, games_played = collect_rollout(mirror_pairing, 2, HORIZON, rng, device=DEVICE)
     assert games_played == 2
@@ -153,7 +153,7 @@ def test_cross_matchup_smoke():
     t0 = time.time()
     agent_a = SeatAgent(net_a, AlwaysKeep(), deck_ctx_a)
     agent_b = SeatAgent(net_b, AlwaysKeep(), deck_ctx_b)
-    pairing = _constant_pairing([agent_a, agent_b], [decklist_a, decklist_b],
+    pairing = constant_pairing([agent_a, agent_b], [decklist_a, decklist_b],
                                 [reward_fn, reward_fn], ["a", "b"])
     buffers_by_deck, _mull, games_played = collect_rollout(pairing, 2, HORIZON, rng, device=DEVICE)
     assert games_played == 2
@@ -172,7 +172,7 @@ def test_game_logs_smoke():
     fx = _base_fixture()
     net_a, decklist_a, deck_ctx_a, reward_fn, rng = fx["net_a"], fx["decklist_a"], fx["deck_ctx_a"], fx["reward_fn"], fx["rng"]
     agent_a = SeatAgent(net_a, AlwaysKeep(), deck_ctx_a)
-    mirror_pairing = _constant_pairing([agent_a, agent_a], [decklist_a, decklist_a],
+    mirror_pairing = constant_pairing([agent_a, agent_a], [decklist_a, decklist_a],
                                        [reward_fn, reward_fn], ["m", "m"])
     game_logs = []
     _bufs, _mull, played = collect_rollout(mirror_pairing, 2, HORIZON, rng, device=DEVICE, game_logs=game_logs)
@@ -290,7 +290,7 @@ def test_eval_record_false_smoke():
     fx = _base_fixture()
     net_a, decklist_a, deck_ctx_a, reward_fn, rng = fx["net_a"], fx["decklist_a"], fx["deck_ctx_a"], fx["reward_fn"], fx["rng"]
     agent_a = SeatAgent(net_a, AlwaysKeep(), deck_ctx_a)
-    mirror_pairing = _constant_pairing([agent_a, agent_a], [decklist_a, decklist_a],
+    mirror_pairing = constant_pairing([agent_a, agent_a], [decklist_a, decklist_a],
                                        [reward_fn, reward_fn], ["m", "m"])
     t0 = time.time()
     eval_logs = []
@@ -386,7 +386,7 @@ def test_dense_mana_burn_credit_lands_on_the_tap_not_the_pass():
         return 0.0
     reward_fn = with_dense_mana_burn_penalty(base, mana_burn_c=3.3, mana_burn_p=4.0, game_penalty_cap=2.0)
     agents = [_ScriptedAgent(fixed_table), _ScriptedAgent(fixed_table)]
-    pairing = _constant_pairing(agents, [decklist, decklist], [reward_fn, reward_fn], ["m", None])
+    pairing = constant_pairing(agents, [decklist, decklist], [reward_fn, reward_fn], ["m", None])
 
     bufs, _mull, played = collect_rollout(pairing, 1, horizon=3, rng=_random.Random(0), device=DEVICE, record=True)
     assert played == 1
@@ -424,7 +424,7 @@ def test_winner_only_mana_burn_charges_the_winner_and_drops_the_loser():
                                               game_penalty_cap=2.0, refund_on_loss=True)
     agents = [_ScriptedAgent(fixed_table), _ScriptedAgent(fixed_table)]
     # Both seats recorded, into separate buckets, so winner and loser can be told apart.
-    pairing = _constant_pairing(agents, [decklist, decklist], [reward_fn, reward_fn], ["seat0", "seat1"])
+    pairing = constant_pairing(agents, [decklist, decklist], [reward_fn, reward_fn], ["seat0", "seat1"])
 
     winner = {}
     bufs, _mull, played = collect_rollout(pairing, 1, horizon=6, rng=_random.Random(0), device=DEVICE,
@@ -508,7 +508,7 @@ def test_ppo_update_reports_raw_adv_std():
     measured distribution rather than a guess."""
     fx = _base_fixture()
     agent_a = SeatAgent(fx["net_a"], AlwaysKeep(), fx["deck_ctx_a"])
-    pairing = _constant_pairing([agent_a, agent_a], [fx["decklist_a"]] * 2,
+    pairing = constant_pairing([agent_a, agent_a], [fx["decklist_a"]] * 2,
                                 [fx["reward_fn"]] * 2, ["m", "m"])
     bufs, _mull, _played = collect_rollout(pairing, 2, HORIZON, fx["rng"], device=DEVICE)
     *_rest, _ev, adv_std = ppo_update(fx["net_a"], fx["opt_a"], bufs["m"], DEVICE,
@@ -536,7 +536,7 @@ def test_recurrent_state_is_per_seat_and_cleared_between_games():
             super().reset()
 
     agent = _Spy(fx["net_a"], AlwaysKeep(), fx["deck_ctx_a"])
-    pairing = _constant_pairing([agent, agent], [fx["decklist_a"], fx["decklist_a"]],
+    pairing = constant_pairing([agent, agent], [fx["decklist_a"], fx["decklist_a"]],
                                 [fx["reward_fn"], fx["reward_fn"]], ["a", "a"])
     collect_rollout(pairing, n_games=2, horizon=HORIZON, rng=fx["rng"], device=DEVICE)
 
@@ -577,7 +577,7 @@ def test_non_progressing_priority_round_raises_instead_of_hanging(monkeypatch):
     def reward_fn(state, done, horizon):
         return 0.0
     agent = _ScriptedAgent(fixed_table)
-    pairing = _constant_pairing([agent, agent], [decklist, decklist],
+    pairing = constant_pairing([agent, agent], [decklist, decklist],
                                 [reward_fn, reward_fn], ["m", "m"])
 
     # Freeze turn_number: every decision counts against the same turn.
@@ -614,7 +614,7 @@ def test_the_guard_does_not_fire_on_ordinary_games():
     def reward_fn(state, done, horizon):
         return 0.0
     agent = _ScriptedAgent(fixed_table)
-    pairing = _constant_pairing([agent, agent], [decklist, decklist],
+    pairing = constant_pairing([agent, agent], [decklist, decklist],
                                 [reward_fn, reward_fn], ["m", "m"])
     buffers, _mull, played = collect_rollout(pairing, 2, HORIZON, _random.Random(0), device=DEVICE)
     assert played == 2
@@ -651,7 +651,7 @@ def test_collect_rollout_stratify_forces_the_recorded_seats_opening_hand():
     def _dealt_land_count(stratify_0land_pct, stratify_7land_pct):
         recorder = _HandRecordingAgent(fixed_table)
         other = _ScriptedAgent(fixed_table)
-        pairing = _constant_pairing([recorder, other], [decklist, decklist],
+        pairing = constant_pairing([recorder, other], [decklist, decklist],
                                      [reward_fn, reward_fn], ["m", None])
         # horizon=1: only the opening hand matters here. A tiny horizon
         # keeps the game short enough that _ScriptedAgent (mulligans, land
@@ -678,7 +678,7 @@ def test_collect_rollout_stratify_defaults_are_a_true_no_op():
     def _run(**stratify_kwargs):
         recorder = _HandRecordingAgent(fixed_table)
         other = _ScriptedAgent(fixed_table)
-        pairing = _constant_pairing([recorder, other], [decklist, decklist],
+        pairing = constant_pairing([recorder, other], [decklist, decklist],
                                      [reward_fn, reward_fn], ["m", None])
         collect_rollout(pairing, 1, horizon=1, rng=_random.Random(0), device=DEVICE, **stratify_kwargs)
         return [c.name for c in recorder.recorded_hand]

@@ -19,7 +19,7 @@ from rl.league.league import LeaguePool, PFSP_POWER
 from rl.roster import build_pool
 from rl.decision import holds
 from rl.decision.agent import SeatAgent
-from rl.training.train import batch_size_for_iteration, collect_rollout, collect_rollout_league, _constant_pairing, ent_coef_schedule
+from rl.training.train import batch_size_for_iteration, collect_rollout, collect_rollout_league, constant_pairing, ent_coef_schedule
 from rl.training.rollout_parallel import (
     collect_rollout_league_parallel, gather_league_rollout, submit_league_rollout)
 from rl.training.ppo import ppo_update
@@ -331,7 +331,7 @@ def _collect_round(ctx, name, mulligan_state_dicts):
         # carrying their real mulligan models so logged games match
         # training's pregame policy.
         opp = matchup[1] if name == matchup[0] else matchup[0]
-        pairing = _constant_pairing(
+        pairing = constant_pairing(
             [SeatAgent(ctx["cpu_nets"][name], ctx["cpu_mulligan_nets"][name], ctx["deck_ctxs"][name]),
              SeatAgent(ctx["cpu_nets"][opp], ctx["cpu_mulligan_nets"][opp], ctx["deck_ctxs"][opp])],
             [ctx["decklists"][name], ctx["decklists"][opp]], [ctx["reward_fn"], ctx["reward_fn"]], [name, opp])

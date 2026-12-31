@@ -87,7 +87,7 @@ def league(tmp_path, monkeypatch):
         ckpt_io.save_deck_checkpoint(f"{league_dir}/{name}/live.pt", net)
         ckpt_io.save_deck_checkpoint(f"{league_dir}/{name}/mulligan.pt", mnet)
     for name in DECKS:
-        factories = {(d, "a"): (lambda d=d: SeatAgent(*play._load(league_dir, d, 5), deck_ctxs[d])) for d in DECKS}
+        factories = {(d, "a"): (lambda d=d: SeatAgent(*play.load(league_dir, d, 5), deck_ctxs[d])) for d in DECKS}
         probe = record_probe_set(name, factories, decklists, deck_ctxs, 4, 1, 30)
         for e in probe["episodes"]:
             e["probe"] = [True] * len(e["action"])  # a tiny random-play game may never reach a developed board

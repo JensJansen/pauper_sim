@@ -23,7 +23,7 @@ from rl.model.facts import FACT_KINDS, FactsTracker
 from rl.rewards import flat_win_loss_reward
 from rl.roster import build_pool
 from rl.training.ppo import ppo_update
-from rl.training.train import _constant_pairing, collect_rollout
+from rl.training.train import constant_pairing, collect_rollout
 
 SMALL = {"d_model": 16, "n_heads": 2, "n_layers": 1, "dim_feedforward": 32}
 OPPONENTS = ("elves", "rakdos_madness", "mono_red_rally")
@@ -106,7 +106,7 @@ def _net(deck, facts, seed=0):
 
 def _play(agents, decks, n_games, seed=0, on_game_end=None):
     decklists = _pool()[0]
-    pairing = _constant_pairing(agents, [decklists[d] for d in decks], [flat_win_loss_reward()] * 2, list(decks))
+    pairing = constant_pairing(agents, [decklists[d] for d in decks], [flat_win_loss_reward()] * 2, list(decks))
     return collect_rollout(pairing, n_games, HORIZON, random.Random(seed), device="cpu", on_game_end=on_game_end)
 
 

@@ -95,7 +95,7 @@ def apply_reset(src_dir, dst_dir, decks, threshold, games, seed):
     from rl import checkpoint as ckpt_io
     from rl.league import league_runner
 
-    _decklists, vocab, _ctxs, tables = play._pool()
+    _decklists, vocab, _ctxs, tables = play.pool()
     states = unit_health.collect_states(str(src_dir), decks, games, seed)
     generator = torch.Generator().manual_seed(seed)
     report = {}

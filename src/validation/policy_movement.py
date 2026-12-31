@@ -26,11 +26,11 @@ def _deck_worker(league, deck, probe_path, anchors, last_two, own_threads):
     if own_threads:
         torch.set_num_threads(1)
     try:
-        _dl, vocab, _ctxs, tables = play._pool()
+        _dl, vocab, _ctxs, tables = play.pool()
         probe = load_probe(probe_path, vocab, tables[deck])
 
         def dists(snapshot):
-            return probe_distributions(play._load(league, deck, snapshot)[0], probe)
+            return probe_distributions(play.load(league, deck, snapshot)[0], probe)
 
         current = dists(None)
         if not current:

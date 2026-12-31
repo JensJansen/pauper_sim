@@ -35,7 +35,12 @@ its result becomes a line in `LEDGER.md`. Citations such as R12 G5 are the docum
      `small_hold_b`, against `small_c` and `small_c_b`; the owner judges the result. Plan:
      `experiments/2026-12-30_holds.md`.
    - **Done 2026-12-31:** both runs and the readouts. The upkeep habit is gone and those plays moved to the main
-     phase; pooled SS 49.4% [48.5, 50.2], `dmir_terror` 45.3% [43.7, 47.0]. Waiting for the owner's verdict.
+     phase; pooled SS 49.4% [48.5, 50.2], `dmir_terror` 45.3% [43.7, 47.0]. The owner's verdict (2026-12-31): the
+     design was wrong, since a hold never covered the agent's own turn.
+   - **Next: holds v2** (specified and agreed 2026-12-31). The agent can choose to pass every window until it must
+     decide (a trigger, its attack) or the opponent does something. It has two holds: until its own main phase, or
+     until the opponent's end step. Its implementation plan comes first, then a rebuild over v1's code, then two new
+     runs. v1's two agents are deleted once v2 is built.
    - Cost: two to three days of work; about 14 hours of training.
 4. **Teach the agent to read its record: auxiliary targets** (owner, 2026-12-24: the opponent's hand, the experiment
    after the memory record; owner, 2026-12-27: widened to a training mechanism for reading the record). The true

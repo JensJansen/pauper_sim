@@ -10,9 +10,7 @@ import os
 from dataclasses import dataclass, field
 
 from repo_paths import CHECKPOINTS_DIR
-from rl import checkpoint as ckpt_io
-from rl.league.league_runner import _append_metric, build_deck_net
-from rl.model.mulligan import MulliganNet
+from rl.league.league_runner import _append_metric
 from webapp_publish.mirror import mirror_json
 
 
@@ -139,20 +137,4 @@ def append_metric(ctx, **fields):
     directory structure isn't otherwise guaranteed to exist yet."""
     os.makedirs(ctx.primary_league_dir, exist_ok=True)
     _append_metric(ctx.primary_league_dir, cumulative_games=ctx.cumulative_games, **fields)
-
-
-def load_deck_net(league_dir, name, vocab, fixed_table):
-    """One deck's current live DeckNetwork + MulliganNet, eval mode, read
-    from league_dir/<name>/{live,mulligan}.pt, for mulligan_audit's probe
-    hands (the round robins load through evaluation.play) -- inference only,
-    so no optimizer is loaded."""
-    live_path = f"{league_dir}/{name}/live.pt"
-    net = build_deck_net(vocab.size, len(fixed_table), ckpt_io.trunk_hidden_from_deck_checkpoint(live_path),
-                         ckpt_io.encoder_from_deck_checkpoint(live_path))
-    ckpt_io.load_deck_checkpoint(live_path, net)
-    net.eval()
-    mnet = MulliganNet(net.encoder)
-    ckpt_io.load_deck_checkpoint(f"{league_dir}/{name}/mulligan.pt", mnet)
-    mnet.eval()
-    return net, mnet
 

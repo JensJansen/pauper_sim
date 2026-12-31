@@ -20,14 +20,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from evaluation import history
 from evaluation.matchups import AgentRef, Matchup, available_decks
 from evaluation.play import play_matchups
-from evaluation.stats import tally, wilson_interval
+from evaluation.stats import format_score, tally
 from repo_paths import CHECKPOINTS_DIR
-
-
-def _fmt(results):
-    t = tally(results)
-    lo, hi = wilson_interval(t)
-    return f"{t.score:5.1%} [{lo:5.1%},{hi:5.1%}] n={t.games}"
 
 
 def main():
@@ -64,20 +58,20 @@ def main():
     pooled_field, pooled_h2h = [], []
     with ProcessPoolExecutor(max_workers=args.workers) as ex:
         base = play_matchups([Matchup(frozen, AgentRef(f, br)) for f in field], args.games, executor=ex)
-        print(f"frozen {args.deck} vs frozen field {field}: {_fmt(base)}")
+        print(f"frozen {args.deck} vs frozen field {field}: {format_score(base)}")
         for age, learner in learners:
             vs_field = play_matchups([Matchup(learner, AgentRef(f, br)) for f in field], args.games, executor=ex)
             h2h = play_matchups([Matchup(learner, frozen)], args.games * len(field), executor=ex)
             pooled_field += vs_field
             pooled_h2h += h2h
-            line = f"{learner.label}@{age} games/deck  vs field {_fmt(vs_field)}  |  head-to-head vs frozen {_fmt(h2h)}"
+            line = f"{learner.label}@{age} games/deck  vs field {format_score(vs_field)}  |  head-to-head vs frozen {format_score(h2h)}"
             if args.exploit:  # each field deck and the mirror weigh the same; the frozen agent's own mirror score is 50%
                 xp = (len(field) * (tally(vs_field).score - tally(base).score) + tally(h2h).score - 0.5) / (len(field) + 1)
                 line += f"  |  exploitability {xp:+.1%}"
             print(line, flush=True)
 
         if len(learners) > 1:
-            print(f"POOLED over {len(learners)} agents: vs field {_fmt(pooled_field)}  |  head-to-head {_fmt(pooled_h2h)}")
+            print(f"POOLED over {len(learners)} agents: vs field {format_score(pooled_field)}  |  head-to-head {format_score(pooled_h2h)}")
 
 
 if __name__ == "__main__":

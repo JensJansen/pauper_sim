@@ -24,7 +24,7 @@ from rl.model.record_tokens import DEFAULT_MEMORY_KINDS, RecordTape
 from rl.rewards import flat_win_loss_reward
 from rl.roster import TOKEN_DEFS
 from rl.training.ppo import ppo_update
-from rl.training.train import RolloutBuffer, _constant_pairing, collect_rollout
+from rl.training.train import RolloutBuffer, constant_pairing, collect_rollout
 from component.agent_pipeline.test_memory_cache import SMALL, _window_case
 from component.agent_pipeline.test_memory_cache import _pool as _cache_pool
 from support.ppo_reference import make_token_buffer, sgd
@@ -48,7 +48,7 @@ def _play(seed, deck_a, deck_b, n_games=3, horizon=40, encoder="baseline"):
         agents.append(SeatAgent(net, AlwaysKeep(), (vocab, table)))
     if same:
         agents = agents * 2
-    pairing = _constant_pairing(agents, lists, [flat_win_loss_reward()] * 2, ["m", "m" if same else None])
+    pairing = constant_pairing(agents, lists, [flat_win_loss_reward()] * 2, ["m", "m" if same else None])
     buffers, _mull, _n = collect_rollout(pairing, n_games, horizon=horizon, rng=random.Random(seed), device="cpu")
     return nets[0], buffers["m"]
 

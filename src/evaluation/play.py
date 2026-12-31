@@ -13,7 +13,7 @@ from rl.league import league, league_runner
 from rl.model.mulligan import MulliganNet
 from rl.roster import build_pool
 from rl.training.rollout_parallel import _sanitize_events
-from rl.training.train import _constant_pairing, collect_rollout
+from rl.training.train import constant_pairing, collect_rollout
 
 from . import history
 
@@ -45,14 +45,14 @@ _agent_cache = {}   # (league_dir, deck, snapshot, live-file mtimes) -> (deck ne
 _pool_by_dir = {}   # (league_dir, deck) -> LeaguePool, only used for its snapshot loader
 
 
-def _pool():
+def pool():
     global _pool_cache
     if _pool_cache is None:
         _pool_cache = build_pool()
     return _pool_cache
 
 
-def _load(league_dir, deck, snapshot=None):
+def load(league_dir, deck, snapshot=None):
     """(deck net, mulligan net) for the deck's live weights, or for snapshot `snapshot` (an id).
 
     A snapshot never changes, so it is cached for the life of the process. live.pt/mulligan.pt do change (a
@@ -61,23 +61,29 @@ def _load(league_dir, deck, snapshot=None):
         os.stat(f"{league_dir}/{deck}/{name}").st_mtime_ns for name in ("live.pt", "mulligan.pt"))
     key = (league_dir, deck, snapshot, live)
     if key not in _agent_cache:
-        _decklists, vocab, deck_ctxs, fixed_tables = _pool()
+        _decklists, vocab, deck_ctxs, fixed_tables = pool()
         if snapshot is not None:
-            pool = _pool_by_dir.setdefault((league_dir, deck), league.LeaguePool(league_dir, [deck]))
-            agent = pool.load_snapshot_agent(history.snapshot_path(league_dir, deck, snapshot), deck_ctxs[deck])
+            league_pool = _pool_by_dir.setdefault((league_dir, deck), league.LeaguePool(league_dir, [deck]))
+            agent = league_pool.load_snapshot_agent(history.snapshot_path(league_dir, deck, snapshot), deck_ctxs[deck])
             _agent_cache[key] = (agent.main, agent.mulligan)
             return _agent_cache[key]
-        live_path = f"{league_dir}/{deck}/live.pt"
-        net = league_runner.build_deck_net(vocab.size, len(fixed_tables[deck]),
-                                           ckpt_io.trunk_hidden_from_deck_checkpoint(live_path),
-                                           ckpt_io.encoder_from_deck_checkpoint(live_path))
-        ckpt_io.load_deck_checkpoint(live_path, net)
-        net.eval()
-        mnet = MulliganNet(net.encoder)
-        ckpt_io.load_deck_checkpoint(f"{league_dir}/{deck}/mulligan.pt", mnet)
-        mnet.eval()
-        _agent_cache[key] = (net, mnet)
+        _agent_cache[key] = load_live(league_dir, deck, vocab, fixed_tables[deck])
     return _agent_cache[key]
+
+
+def load_live(league_dir, deck, vocab, fixed_table):
+    """One deck's current live DeckNetwork + MulliganNet, eval mode, read from league_dir/<deck>/{live,mulligan}.pt.
+    Uncached (load caches it; mulligan_audit's probe hands call this directly) -- inference only, so no optimizer is
+    loaded."""
+    live_path = f"{league_dir}/{deck}/live.pt"
+    net = league_runner.build_deck_net(vocab.size, len(fixed_table), ckpt_io.trunk_hidden_from_deck_checkpoint(live_path),
+                                       ckpt_io.encoder_from_deck_checkpoint(live_path))
+    ckpt_io.load_deck_checkpoint(live_path, net)
+    net.eval()
+    mnet = MulliganNet(net.encoder)
+    ckpt_io.load_deck_checkpoint(f"{league_dir}/{deck}/mulligan.pt", mnet)
+    mnet.eval()
+    return net, mnet
 
 
 def _play_chunk(task):
@@ -86,13 +92,13 @@ def _play_chunk(task):
     (dir_a, deck_a, *snap_a), (dir_b, deck_b, *snap_b), n, seed, greedy, horizon, *flags = task  # snap_*: [] or [id]
     logs = [] if flags and flags[0] else None
     torch.set_num_threads(1)
-    decklists, _vocab, deck_ctxs, _tables = _pool()
+    decklists, _vocab, deck_ctxs, _tables = pool()
     agents = []
     for league_dir, deck, snap in ((dir_a, deck_a, snap_a), (dir_b, deck_b, snap_b)):
-        net, mnet = _load(league_dir, deck, *snap)
+        net, mnet = load(league_dir, deck, *snap)
         agents.append(SeatAgent(net, mnet, deck_ctxs[deck]))
     winners = []
-    pairing = _constant_pairing(agents, [decklists[deck_a], decklists[deck_b]], [None, None], [None, None])
+    pairing = constant_pairing(agents, [decklists[deck_a], decklists[deck_b]], [None, None], [None, None])
     collect_rollout(pairing, n, horizon, random.Random(seed), device="cpu", record=False, greedy=greedy,
                     game_logs=logs, on_game_end=lambda state: winners.append(state.winner))
     counts = (winners.count(0), winners.count(1), winners.count(None))

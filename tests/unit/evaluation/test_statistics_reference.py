@@ -10,7 +10,7 @@ from scipy import stats as sp
 
 from evaluation import verdicts as V
 from evaluation.play import MatchupResult
-from evaluation.stats import Tally, diff_interval, tally, wilson_interval
+from evaluation.stats import Tally, diff_interval, format_score, tally, wilson_interval
 
 CASES = [(0, 1), (1, 1), (0, 10), (10, 10), (3, 10), (50, 100), (7, 100), (93, 100), (480, 1000)]
 
@@ -150,3 +150,10 @@ def test_peak_comparison_needs_two_windows_and_is_zero_when_the_latest_window_is
     assert V.peak_comparison(_rows([0.5] * 5))[0] == 0.0
     z, at, _crit = V.peak_comparison(_rows(np.linspace(0.4, 0.7, 12)))
     assert z == 0.0 and at == 11
+
+
+def test_format_score_prints_side_a_s_score_its_wilson_interval_and_the_games():
+    rs = [MatchupResult("a", "b", 10, 6, 3, 1), MatchupResult("a", "b", 10, 2, 8, 0)]  # 8 wins + 1 tie of 20
+    assert format_score(rs) == "42.5% [23.8%,63.6%] n=20"
+    assert format_score([MatchupResult("a", "b", 100, 0, 100, 0)]) == " 0.0% [ 0.0%, 3.7%] n=100"
+    assert format_score([]) == " nan% [ nan%, nan%] n=0"

@@ -644,7 +644,7 @@ For a baseline, `scalar_features[:, :SCALAR_FEATURE_DIM]` is the whole tensor, s
 - **CLI:** `--arms small_c_facts,small_c_facts_b --baselines small_c,small_c_b --ids 257,258,259 --games 300
   --workers 12 --out ../logs/facts_sensitivity_<date>.json`.
 - **One task per (arm, baseline, id),** in a process pool. A task loads both `dmir_terror` snapshots, as
-  `memory_probe._play` loads its networks, and plays the games with `collect_rollout` on a `_constant_pairing`,
+  `memory_probe._play` loads its networks, and plays the games with `collect_rollout` on a `constant_pairing`,
   greedy, seeded as `compare_arms`' matchup.
 - **The facts seat is a `SeatAgent` subclass, `_Swapper`.** Its `decide` runs `begin`, the true forward and
   `complete`, as `SeatAgent.decide` does. In between, at a real decision:
