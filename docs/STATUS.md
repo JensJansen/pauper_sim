@@ -61,7 +61,7 @@ Where things stand. Update it when any of these change.
 
   The second run, **`small_hold_b`**, was deferred on 2026-12-31 (owner) and launched on 2027-01-01 at 8 workers with
   12 games in flight (owner: at most 8, so the PC stays usable). A VS Code restart stopped it at 17:23, after 456 of
-  520 iterations; it was resumed, then **stopped for good by the owner at about 17:50** ("kill this training run;
+  520 iterations; it was resumed, then **stopped for good by the owner at about 17:50**, at 460 iterations (44,160 games per deck) ("kill this training run;
   we're going to blow away these agents anyways"). It has no readouts, so `small_hold`'s result stays one run's. The deferred eval cleanup (owner, 2026-12-31: one subagent; a refactor that changes no
   behavior) was done on 2026-12-31:
   - three stale comments;
