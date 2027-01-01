@@ -1,7 +1,9 @@
 {
-  "_note": "The holds arm, holds v2, second run: small_c_b.json exactly, plus the same encoder key as small_hold.json (holds true). Launch it after small_hold, in one part: python analysis/eval/run_lr_decay.py --config ../training_configs/small_hold_b.json --lean 520 --lr-start 2e-4 --lr-end 2e-5 --decay-games 49920.",
+  "_note": "The holds arm, holds v2, second run: small_c_b.json exactly, plus the same encoder key as small_hold.json (holds true), and two keys that change only the wall clock (docs/experiments/2026-12-27_p7_throughput.md): n_workers 8 and collect_in_flight 12 (owner, 2027-01-01: at most 8 workers, so the PC stays usable during training; 8 x 12 is P7 step 5's calibrated cell for 8 workers, the fastest for baseline networks). Its iteration times are therefore not comparable to the other runs'. Launch it in one part: python analysis/eval/run_lr_decay.py --config ../training_configs/small_hold_b.json --lean 520 --lr-start 2e-4 --lr-end 2e-5 --decay-games 49920.",
   "extends": "small_c_b.json",
   "league_name": "small_hold_b",
+  "n_workers": 8,
+  "collect_in_flight": 12,
   "encoder": {
     "holds": true
   }
