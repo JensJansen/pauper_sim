@@ -50,7 +50,7 @@ Where things stand. Update it when any of these change.
   v1's two agents are deleted, and the v2 runs reuse their names, `small_hold` and `small_hold_b`. Still open: the owner's decision on the record after test C; new reference
   agents frozen from `small_c` and `small_c_b`. Later: the memory arm's write-up, the behavior probes on the leagues
   and the auxiliary targets' design.
-- **Running:** holds v2's second run, `small_hold_b`, from 2027-01-01 (below). The first run, `small_hold`, trained 12:45 to 18:24 on 2026-12-31 (v2 committed as
+- **Running:** nothing. The first run, `small_hold`, trained 12:45 to 18:24 on 2026-12-31 (v2 committed as
   `11573e3`; the gate passed at 13:29), and its readouts ran to 18:51 (`experiments/2026-12-31_holds_v2.md`,
   Results):
   - SS 54.1% [52.5, 55.7] against `small_c` and 54.1% [52.4, 55.7] against `small_c_b`, the largest margin of any
@@ -59,10 +59,10 @@ Where things stand. Update it when any of these change.
   - dmir's removal moved into the opponent's turn;
   - no cost in land drops.
 
-  The second run, **`small_hold_b`**, was deferred on 2026-12-31 (owner) and launched on 2027-01-01, in one part
-  (`--lean 520`). It runs at 8 workers with 12 games in flight (owner: at most 8, so the PC stays usable), P7's
-  calibrated cell for 8 workers. Both keys change only the wall clock, but its iteration times aren't comparable to
-  the other runs'. Its readouts follow automatically, also at 8 workers (`logs/holds_v2/queue_b.sh`). The deferred eval cleanup (owner, 2026-12-31: one subagent; a refactor that changes no
+  The second run, **`small_hold_b`**, was deferred on 2026-12-31 (owner) and launched on 2027-01-01 at 8 workers with
+  12 games in flight (owner: at most 8, so the PC stays usable). A VS Code restart stopped it at 17:23, after 456 of
+  520 iterations; it was resumed, then **stopped for good by the owner at about 17:50** ("kill this training run;
+  we're going to blow away these agents anyways"). It has no readouts, so `small_hold`'s result stays one run's. The deferred eval cleanup (owner, 2026-12-31: one subagent; a refactor that changes no
   behavior) was done on 2026-12-31:
   - three stale comments;
   - `evaluation.play.load`, `pool` and `load_live` made public, with `validation/_common.load_deck_net` folded into
