@@ -92,7 +92,7 @@ Where things stand. Update it when any of these change.
   (applied by `src/analysis/eval/run_lr_decay.py`). It uses gamma 1, lambda 0.97 and 96 games per deck per iteration.
   The fine-resolution life columns (P1) are standard in every deck network.
 - **Probe suite:** `data/probe_states/small_league`, recorded again on 2026-12-28 (owner) from a retrained
-  `small_probe_seed` (now in `archive/checkpoints/`), on the deviation batch's engine: the 2026-12-24 suite's token
+  `small_probe_seed` (void, its networks deleted 2027-01-01), on the deviation batch's engine: the 2026-12-24 suite's token
   rows were 352 wide and the new encoder takes 354. 80 games a deck, 1,475 to 2,914 probe decisions each.
 - **Baselines:** none. `small_c` and `small_c_b` (finished 2026-12-29) were to become the frozen reference agents, but
   were deleted as void on 2027-01-01; new baselines must be trained (the v2 set's record: `experiments/2026-12-24_v2_baselines.md`).
