@@ -60,7 +60,8 @@ DENSE FIELDS (DENSE_FIELDS, float32, 0 unless set):
 PER KIND: the tokens, then card | actor | owner | zones, positions, slot | ref | the rest; "-" is none (no card, or
 na). Every token also has kind, phase, tp and turn. A perm ref (name, slot, owner) as the card also sets owner and
 slot. ref shapes: ("player", i) -> player, ref_owner rel(i), no ref card; ("perm", name, slot, owner) -> perm;
-("card", name, owner, zone) -> card; ("stack", name, controller) -> stack.
+("card", name, owner, zone) -> card; ("stack", name, controller, slot) -> stack, ref_slot its slot from 2 up.
+A stack slot of 1 is na: the only one of its name, or the lowest.
   move            1: card (None: hidden) | - | owner | from_zone, to_zone, from_pos, to_pos, slot | - | reason,
                   reveal, tapped or untapped (when tapped is not None), paid (a Plot)
   cast            k: card | controller | controller | from_zone (None, a copy: na), to_zone stack | target i | copy,
@@ -68,8 +69,8 @@ slot. ref shapes: ("player", i) -> player, ref_owner rel(i), no ref card; ("perm
   ability         k: card (its source) | controller | controller | slot (a permanent source's; None: na) | target i |
                   triggered, paid
   resolve         1: card | controller | controller | - | - | spell (the event's flag)
-  countered,      1: card | controller | controller | - | - | -
-  fizzle
+  countered       1: card | controller | controller | slot (from 2 up) | - | -
+  fizzle          1: card | controller | controller | - | - | -
   look            k: cards[i] (None: hidden) | looker | owner | from_zone library, from_pos i | - | -
   reveal          k: cards[i] | - | owner | from_zone = zone, from_pos i (a library's; a hand's: na) | - | reason
   shuffle         1: - | - | owner | - | - | -
@@ -222,6 +223,12 @@ def _slot(s):
     return "na" if s is None else str(s) if s < 8 else "8+"
 
 
+def _stack_slot(s):
+    """A stack entry's slot. 1 reads na, as it did before the record had it (2027-01-01), so what a memory net sees
+    changes only where two alike are on the stack."""
+    return _slot(s) if s > 1 else "na"
+
+
 def _clip(v, cap):
     return max(-cap, min(v, cap)) / cap
 
@@ -258,8 +265,10 @@ def tokenize(view, seat, vocab):
             return {"ref_kind": "player", "ref_owner": rel(t[1])}, 0
         if t[0] == "perm":
             return {"ref_kind": "perm", "ref_owner": rel(t[3]), "ref_slot": _slot(t[2])}, names[t[1]]
-        if t[0] in ("card", "stack"):
-            return {"ref_kind": t[0], "ref_owner": rel(t[2])}, names[t[1]]
+        if t[0] == "card":
+            return {"ref_kind": "card", "ref_owner": rel(t[2])}, names[t[1]]
+        if t[0] == "stack":
+            return {"ref_kind": "stack", "ref_owner": rel(t[2]), "ref_slot": _stack_slot(t[3])}, names[t[1]]
         raise ValueError(f"record_tokens: unknown target shape {t!r}")
 
     kind = view["kind"]
@@ -292,6 +301,8 @@ def tokenize(view, seat, vocab):
         f["actor"] = f["owner"] = rel(view["controller"])
         if kind == "resolve":
             d[_D["spell"]] = float(view["spell"])
+        elif kind == "countered":
+            f["slot"] = _stack_slot(view["slot"])
     elif kind in ("look", "reveal"):
         f["owner"] = rel(view["owner"])
         if kind == "look":

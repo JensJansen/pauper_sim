@@ -995,7 +995,7 @@ JSON file (wired only through `--matchup` mode) — the replay viewer's input.
 
   **Dense mana-burn shaping** (`with_dense_mana_burn_penalty`,
   `refund_on_loss=True`): a per-transition penalty for mana burnt at a
-  phase boundary (rule 500.4), read from a **per-pip attributed** subset of
+  phase boundary (rule 500.5), read from a **per-pip attributed** subset of
   the total (`mana_pool_single_pip` tracks pips from a "single-pip" mana
   event — exactly 1 symbol produced). A plain land or Llanowar Elves
   qualifies; Rakdos Carnarium/Utopia Sprawl's bonus (2+ symbols per tap)
@@ -1009,8 +1009,9 @@ JSON file (wired only through `--matchup` mode) — the replay viewer's input.
   the forced hand-size discard is charged correctly. `in_cleanup` is the
   only thing distinguishing the end step from cleanup (they share
   `Phase.END`), but nothing in the engine reads it now: mana abilities are
-  illegal for the whole cleanup portion because speculative floating is legal
-  only in the active player's own main phase and no payment is open there
+  legal in the cleanup portion only to pay for something cast in it (a
+  discarded Madness card's trigger gives a priority round, 514.3a), because
+  speculative floating is legal only in the active player's own main phase
   (D-75, an owner-authorized simplification).
 
   Charged to the winner only (`refund_on_loss=True`) — charging both bands

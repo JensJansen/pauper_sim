@@ -211,7 +211,7 @@ def decide(net, vocab, state, seat, record, greedy=False):
             mull_legal = state.mulligans_taken < HAND
             if not mull_legal:
                 q = q.clone()
-                q[0, 1] = -1e8  # past the cap only "keep" is legal
+                q[0, 1] = -1e8  # after seven mulligans only "keep" would be legal; the engine no longer asks then
             action, probs = choose(q, greedy)
             if mull_legal:
                 _log_keep_or_mulligan(state, q, value, action, probs)
@@ -250,8 +250,8 @@ def update(net, optimizer, transitions):
 
         loss = (sum (Q[taken] - r)^2 + 0.5 * sum (V - r)^2) / n
 
-    A forced keep (past the cap) is a keep like any other: its Q(keep) is
-    fit too. Returns a small stats dict; a no-op on an empty batch."""
+    A forced keep (after seven mulligans; the engine no longer asks for one) is
+    a keep like any other: its Q(keep) is fit too. Returns a small stats dict; a no-op on an empty batch."""
     dec = [t for t in transitions if t[0] == "decision"]
     bot = [t for t in transitions if t[0] == "bottom"]
     if not dec and not bot:

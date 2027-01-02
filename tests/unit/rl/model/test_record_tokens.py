@@ -170,9 +170,13 @@ def _cases():
             [tok("cast", "Sagu Wildling", actor="me", owner="me", from_zone="hand", **on_stack, other_face=1.0)],
             None),
         "cast: a spell targets a spell": (
-            cast("Counterspell", 1, [("stack", "Lightning Bolt", 0)]),
+            cast("Counterspell", 1, [("stack", "Lightning Bolt", 0, 1)]),
             [tok("cast", "Counterspell", "Lightning Bolt", actor="opp", owner="opp", from_zone="hand", **on_stack,
                  ref_kind="stack", ref_owner="me")], None),
+        "cast: a spell targets the second of two alike": (
+            cast("Counterspell", 1, [("stack", "Lightning Bolt", 0, 2)]),
+            [tok("cast", "Counterspell", "Lightning Bolt", actor="opp", owner="opp", from_zone="hand", **on_stack,
+                 ref_kind="stack", ref_owner="me", ref_slot="2")], None),
         "cast: a flashback targets a graveyard card": (
             cast("Dread Return", 0, [("card", "Kitchen Imp", 1, "graveyard")], frm="graveyard"),
             [tok("cast", "Dread Return", "Kitchen Imp", actor="me", owner="me", from_zone="graveyard", **on_stack,
@@ -192,8 +196,11 @@ def _cases():
             ev("resolve", card="Jagged Barrens", controller=1, spell=False),
             [tok("resolve", "Jagged Barrens", actor="opp", owner="opp")], None),
         "countered": (
-            ev("countered", card="Lightning Bolt", controller=0),
+            ev("countered", card="Lightning Bolt", controller=0, slot=1),
             [tok("countered", "Lightning Bolt", actor="me", owner="me")], None),
+        "countered: the second of two alike": (
+            ev("countered", card="Lightning Bolt", controller=0, slot=2),
+            [tok("countered", "Lightning Bolt", actor="me", owner="me", slot="2")], None),
         "fizzle": (
             ev("fizzle", card="Vampire's Kiss", controller=1),
             [tok("fizzle", "Vampire's Kiss", actor="opp", owner="opp")], None),
