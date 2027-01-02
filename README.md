@@ -260,7 +260,7 @@ reference_agents/          Frozen agents, tracked: `<run>_<date>/<deck>/snapshot
                            net with its mulligan net) and a MANIFEST.json of ages and sha256 hashes.
                            The baselines later arms are read against (docs/PLAN.md section 1). Empty at
                            present: the v2 set was void after the deviation batch and deleted (2026-12-28);
-                           small_c and small_c_b are frozen here when they finish.
+                           its successors, small_c and small_c_b, were void and deleted on 2027-01-01.
 logs/                      Game event logs from --log runs (gitignored).
 ```
 

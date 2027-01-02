@@ -7,6 +7,10 @@ Where things stand. Update it when any of these change.
   fast-forward. Every agent trained before the batch was void (the card features changed) and was deleted that day
   (owner): `small_v2*`, `small_v2_mem*`, the stopped `small_c_facts`, the frozen `reference_agents/small_v2*` and the
   archived leagues.
+- **Engine review, 2027-01-01:** all 25 items of `reviews/2027-01-01-engine.md` are fixed (engine `f744fc3`). The card
+  feature columns moved, so every agent trained before it is void. All eight leagues (`small_c*`, `small_hold*`) were
+  deleted that day (owner), with their replays and stats in the webapp. **No trained agent exists now**; the results
+  below are the record of what they did, and the next run needs new baselines.
 - **Mulligan learner** (owner, 2026-12-27): `main` now trains the mulligan net by value regression with 10%
   exploration, not REINFORCE (`src/rl/model/mulligan.py`). Every earlier net still loads and plays greedy games as
   before, but a run launched from `main` trains its mulligan differently from `small_v2` and `small_v2_b`, so the
@@ -47,8 +51,7 @@ Where things stand. Update it when any of these change.
   - every baseline bit-identical to before (the parity snapshot of test C's six agents: transitions, outcomes and one
     PPO update).
 
-  v1's two agents are deleted, and the v2 runs reuse their names, `small_hold` and `small_hold_b`. Still open: the owner's decision on the record after test C; new reference
-  agents frozen from `small_c` and `small_c_b`. Later: the memory arm's write-up, the behavior probes on the leagues
+  v1's two agents are deleted, and the v2 runs reuse their names, `small_hold` and `small_hold_b`. Still open: the owner's decision on the record after test C; new baselines. Later: the memory arm's write-up, the behavior probes on the leagues
   and the auxiliary targets' design.
 - **Running:** nothing. The first run, `small_hold`, trained 12:45 to 18:24 on 2026-12-31 (v2 committed as
   `11573e3`; the gate passed at 13:29), and its readouts ran to 18:51 (`experiments/2026-12-31_holds_v2.md`,
@@ -81,8 +84,8 @@ Where things stand. Update it when any of these change.
   and the play analysis (`logs/test_c_2026-12-28/play_patterns.py`, 24,000 games) on 2026-12-30.
 - **Replay site** (owner; a lean run publishes nothing itself): round robins of 20 games each, on the same seeds, so
   every set deals the same hands and only the agents' play differs. Test C's six agents, with their training stats,
-  since 2026-12-30 (webapp `c7aac28`, by `logs/test_c_2026-12-28/publish_replays.py`). The void agents' sets were
-  deleted on 2026-12-28 (webapp `e29818e`).
+  were up from 2026-12-30 (webapp `c7aac28`, by `logs/test_c_2026-12-28/publish_replays.py`) to 2027-01-01, when they
+  were deleted as void. The site is empty until the next publish.
 - **Scope:** the 4-deck small league (`training_configs/small_league.json`: rakdos_madness, dmir_terror, elves,
   mono_red_rally).
 - **Recipe:** v2 (`training_configs/small_v2.json`). The learning rate falls linearly from 2e-4 to 2e-5 over the run
@@ -91,8 +94,8 @@ Where things stand. Update it when any of these change.
 - **Probe suite:** `data/probe_states/small_league`, recorded again on 2026-12-28 (owner) from a retrained
   `small_probe_seed` (now in `archive/checkpoints/`), on the deviation batch's engine: the 2026-12-24 suite's token
   rows were 352 wide and the new encoder takes 354. 80 games a deck, 1,475 to 2,914 probe decisions each.
-- **Baselines:** none frozen at present. `small_c` and `small_c_b` (finished 2026-12-29) are to become the frozen
-  reference agents (the v2 set's record: `experiments/2026-12-24_v2_baselines.md`).
+- **Baselines:** none. `small_c` and `small_c_b` (finished 2026-12-29) were to become the frozen reference agents, but
+  were deleted as void on 2027-01-01; new baselines must be trained (the v2 set's record: `experiments/2026-12-24_v2_baselines.md`).
 - **Rules deviations:** every one found, D-01 onward, is a row of `engine/tests/oracle/REPORT.md`: fixed,
   authorized, unauthorized or open. None is unauthorized or open since the deviation batch (2026-12-28,
   `experiments/2026-12-28_deviation_batch.md`).
